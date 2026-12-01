@@ -47,6 +47,22 @@ async def test_native_reference_uses_completed_session_not_today_or_chart_range_
 
 
 @pytest.mark.asyncio
+async def test_us_reference_waits_for_expected_session_and_skips_exchange_holidays(monkeypatch):
+    series = {"currency": "USD", "meta": {"symbol": "GOOGL"}, "rows": [
+        {"session_date": "2026-11-25", "close": 273.10},
+        {"session_date": "2026-11-27", "close": 274.96},
+        {"session_date": "2026-12-01", "close": 299.59},
+    ]}
+    monkeypatch.setattr(foreign, "fetch_yahoo_chart", AsyncMock(return_value=series))
+    assert (await stock_quotes.get_daily_reference("GOOGL", "USD", "2026-11-27"))["date"] == "2026-11-25"
+    assert (await stock_quotes.get_daily_reference("GOOGL", "USD", "2026-11-30"))["date"] == "2026-11-27"
+    assert await stock_quotes.get_daily_reference("GOOGL.O", "USD", "2026-12-01") == {}
+    series["rows"].insert(2, {"session_date": "2026-11-30", "close": 295.16})
+    reference = await stock_quotes.get_daily_reference("GOOGL.O", "USD", "2026-12-01")
+    assert (reference["date"], reference["price"]) == ("2026-11-30", 295.16)
+
+
+@pytest.mark.asyncio
 async def test_reference_completion_hydrates_latest_tick_for_all_clients_and_keeps_native_pct_when_fx_changes(monkeypatch):
     at = datetime.now(KST) - timedelta(seconds=1)
     gate = asyncio.Event()

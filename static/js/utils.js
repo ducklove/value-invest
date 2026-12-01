@@ -150,12 +150,14 @@ function quoteValuePresent(value) {
 function mergeQuoteSupplementalFields(current, incoming) {
   const next = { ...(current || {}) };
   if (!incoming || incoming._stale === true) return next;
-  const fields = ['previous_close', 'trade_value'];
-  fields.forEach(field => {
-    if (!quoteValuePresent(next[field]) && quoteValuePresent(incoming[field])) {
-      next[field] = incoming[field];
-    }
-  });
+  if (!quoteValuePresent(next.trade_value) && quoteValuePresent(incoming.trade_value)) {
+    next.trade_value = incoming.trade_value;
+  }
+  // The live foreign quote owns its session's daily reference, including when pending.
+  if (next.reference_session && next.original_currency && next.original_currency !== 'KRW') return next;
+  if (!quoteValuePresent(next.previous_close) && quoteValuePresent(incoming.previous_close)) {
+    next.previous_close = incoming.previous_close;
+  }
   const price = Number(next.price);
   const previousClose = Number(next.previous_close);
   if (Number.isFinite(price) && Number.isFinite(previousClose) && previousClose !== 0) {
@@ -182,6 +184,12 @@ function mergeQuoteSnapshot(current, incoming) {
   if (!quoteValuePresent(incoming.original_price) || !quoteValuePresent(incoming.original_currency)) {
     delete next.original_price;
     delete next.original_currency;
+  }
+  if (current?.reference_session || incoming.reference_session) {
+    for (const key of ['reference_session', 'reference_date', 'reference_source', 'original_previous_close',
+      'previous_close', 'change', 'change_pct']) {
+      if (!(key in incoming)) delete next[key];
+    }
   }
   if (current?.source === 'namuh_ws' && incoming?.source !== 'namuh_ws') {
     for (const key of ['fx_rate', 'market_date', 'as_of', 'received_at', 'ts']) {

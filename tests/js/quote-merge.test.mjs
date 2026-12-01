@@ -46,6 +46,25 @@ test('기준가 보완과 새 거래일 전환을 현재가가 같아도 화면�
   assert.equal(pending.reference_date,null);
 });
 
+test('해외 실시간 시세의 기준가가 대기 중이면 거부된 조회 응답에서 가져오지 않는다', () => {
+  const pending = {
+    price: 398005.315, original_price: 299.59, original_currency: 'USD',
+    source: 'toss_ws', date: '2026-12-02', reference_session: '2026-12-01', reference_date: null,
+    previous_close: null, change: null, change_pct: null,
+  };
+  const prior = {
+    price: 391800, previous_close: 365284, change: 26516, change_pct: 7.26,
+    source: 'stock_service', date: '2026-12-01', reference_session: '2026-11-30',
+  };
+  assert.deepEqual({...w.mergeQuoteSnapshot(pending, prior)}, pending);
+  const hydrated = {...pending, previous_close: 392120.06, change: 5885.255,
+    change_pct: 1.50088, reference_date: '2026-11-30'};
+  assert.equal(w.mergeQuoteSnapshot(pending, hydrated).change_pct, 1.50088);
+
+  const fresh = {price: 398100, source: 'stock_service', date: '2026-12-03'};
+  assert.deepEqual({...w.mergeQuoteSnapshot(hydrated, fresh)}, fresh);
+});
+
 test('금현물 NH 체결가를 우선 반영하고 수신이 끊기면 기존 조회 시세로 갱신한다', () => {
   const now = Date.now();
   const date = new Date(now).toISOString().slice(0, 10);

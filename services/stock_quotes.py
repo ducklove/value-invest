@@ -34,6 +34,7 @@ from datetime import date, datetime
 from typing import Any, Awaitable, Callable
 
 from core.cache import MemoryTTLCache
+from domain.market_calendar import previous_us_equity_session
 from domain.portfolio_codes import normalize_portfolio_code, yahoo_symbol
 from services import stock_price
 from services.market.sources import kis_ws as kis_ws_manager
@@ -60,6 +61,11 @@ class Stock:
     quote_date: str | None = None
     original_price: float | None = None
     original_currency: str | None = None
+    original_previous_close: float | None = None
+    native_change_pct: float | None = None
+    reference_session: str | None = None
+    reference_date: str | None = None
+    reference_source: str | None = None
 
     @property
     def price(self) -> float:
@@ -154,6 +160,8 @@ def stock_from_quote(code: str, quote: dict[str, Any] | None) -> Stock | None:
             previous_close = round(current_price - change, 6)
     volume = _safe_float(_first(quote, "volume", "acml_vol", "acml_volm"))
     trade_value = _safe_float(_first(quote, "trade_value", "acml_tr_pbmn", "trading_value"))
+    original_price = _safe_float(quote.get("original_price"))
+    original_currency = quote.get("original_currency")
     return Stock(
         code=normalized,
         current_price=current_price,
@@ -166,8 +174,17 @@ def stock_from_quote(code: str, quote: dict[str, Any] | None) -> Stock | None:
         stale=quote.get("_stale") is True,
         as_of=quote.get("as_of"),
         quote_date=quote.get("date"),
-        original_price=_safe_float(quote.get("original_price")),
-        original_currency=quote.get("original_currency"),
+        original_price=original_price,
+        original_currency=original_currency,
+        original_previous_close=_safe_float(quote.get("original_previous_close")),
+        native_change_pct=(
+            _safe_float(quote.get("change_pct"))
+            if original_price is not None and original_currency not in (None, "", "KRW")
+            else None
+        ),
+        reference_session=quote.get("reference_session"),
+        reference_date=quote.get("reference_date"),
+        reference_source=quote.get("reference_source"),
     )
 
 
@@ -179,6 +196,8 @@ def stock_to_quote(stock: Stock | None) -> dict[str, Any]:
     if stock.previous_close not in (None, 0):
         change = round(stock.current_price - stock.previous_close, 2)
         change_pct = round(change / stock.previous_close * 100, 2)
+    if stock.native_change_pct is not None:
+        change_pct = stock.native_change_pct
     result: dict[str, Any] = {
         "code": stock.code,
         "date": stock.quote_date or stock.created_at.date().isoformat(),
@@ -199,6 +218,11 @@ def stock_to_quote(stock: Stock | None) -> dict[str, Any]:
     if stock.original_price is not None and stock.original_currency:
         result["original_price"] = stock.original_price
         result["original_currency"] = stock.original_currency
+    if stock.reference_session:
+        result["reference_session"] = stock.reference_session
+        result["reference_date"] = stock.reference_date
+        result["reference_source"] = stock.reference_source
+        result["original_previous_close"] = stock.original_previous_close
     return result
 
 
@@ -338,7 +362,6 @@ async def get_daily_reference(code: str, currency: str, session: str) -> dict[st
         number = _safe_float(value)
         return number if number is not None and number > 0 else None
 
-    target = date.fromisoformat(session)
     if currency == "KRW":
         cached = stock_to_quote(get_stock_cached(code))
         if cached.get("date") != session or cached.get("_stale") or not positive(cached.get("previous_close")):
@@ -351,24 +374,21 @@ async def get_daily_reference(code: str, currency: str, session: str) -> dict[st
         return {}
     from services.portfolio.foreign import fetch_yahoo_chart
 
-    series = await fetch_yahoo_chart(yahoo_symbol(code), range_="5d")
+    previous_session = previous_us_equity_session(date.fromisoformat(session))
+    if previous_session is None:
+        return {}
+    reference_date = previous_session.isoformat()
+    ticker = yahoo_symbol(code)
+    series = await fetch_yahoo_chart(ticker, range_="5d")
     symbol = (series.get("meta") or {}).get("symbol")
-    if series.get("currency") != "USD" or (symbol and symbol.upper() != yahoo_symbol(code).upper()):
+    if series.get("currency") != "USD" or (symbol and symbol.upper() != ticker.upper()):
         return {}
-    candidates = []
     for row in series.get("rows") or []:
-        try:
-            day, base = date.fromisoformat(row["session_date"]), positive(row.get("close"))
-        except (KeyError, TypeError, ValueError):
-            continue
-        # Select the latest completed session, never today's partial candle or
-        # chartPreviousClose (which precedes the whole multi-day chart range).
-        if base and 0 < (target - day).days <= 7:
-            candidates.append((day, base))
-    if not candidates:
-        return {}
-    day, base = max(candidates)
-    return {"price": base, "currency": currency, "session": session, "date": day.isoformat(), "source": "yahoo_daily"}
+        # A delayed chart can omit the expected date even on an ordinary trading day.
+        # An older row would otherwise be cached as the reference for the entire session.
+        if row.get("session_date") == reference_date and (base := positive(row.get("close"))):
+            return {"price": base, "currency": currency, "session": session, "date": reference_date, "source": "yahoo_daily"}
+    return {}
 
 
 async def _fetch_bulk_uncached(codes: list[str]) -> dict[str, dict[str, Any]]:

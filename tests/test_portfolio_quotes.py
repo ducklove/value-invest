@@ -389,6 +389,56 @@ async def test_yfinance_fast_quote_uses_adjacent_daily_close_as_previous_close()
     assert result["change_pct"] == 1.08
     cached = stock_quotes.stock_to_quote(stock_quotes.stock_from_quote("SIVR", result))
     assert (cached["original_price"], cached["original_currency"]) == (55.01, "USD")
+    assert cached["change_pct"] == 1.08
+
+
+@pytest.mark.asyncio
+async def test_yahoo_fallback_keeps_hong_kong_change_negative_when_current_daily_bar_is_missing(monkeypatch):
+    payload = {
+        "currency": "CNY",
+        "meta": {
+            "regularMarketPrice": 42.34,
+            "regularMarketTime": datetime.fromisoformat("2026-12-01T15:57:56+08:00").timestamp(),
+            "exchangeTimezoneName": "Asia/Hong_Kong",
+        },
+        "rows": [
+            {"session_date": "2026-11-27", "close": 42.32},
+            {"session_date": "2026-11-30", "close": 42.56},
+        ],
+    }
+    monkeypatch.setattr(foreign, "fetch_yahoo_chart", AsyncMock(return_value=payload))
+    monkeypatch.setattr(foreign.fx, "fx_rate_for_currency", AsyncMock(return_value=199.34))
+    result = await foreign.yfinance_fetch_quote_fast("83188.HK")
+    cached = stock_quotes.stock_to_quote(stock_quotes.stock_from_quote("83188.HK", result))
+    assert cached["original_price"] == 42.34
+    assert cached["original_previous_close"] == 42.56
+    assert cached["reference_date"] == "2026-11-30"
+    assert cached["change_pct"] == -0.52
+
+
+@pytest.mark.asyncio
+async def test_yahoo_us_fallback_preserves_price_without_an_expected_previous_close(monkeypatch):
+    payload = {
+        "currency": "USD",
+        "meta": {
+            "regularMarketPrice": 299.975,
+            "regularMarketTime": datetime.fromisoformat("2026-12-01T16:00:00-05:00").timestamp(),
+            "exchangeTimezoneName": "America/New_York",
+            "chartPreviousClose": 268.00,
+        },
+        "rows": [
+            {"session_date": "2026-11-27", "close": 274.96},
+            {"session_date": "2026-12-01", "close": 299.975},
+        ],
+    }
+    monkeypatch.setattr(foreign, "fetch_yahoo_chart", AsyncMock(return_value=payload))
+    monkeypatch.setattr(foreign.fx, "fx_rate_for_currency", AsyncMock(return_value=1328.5))
+    result = await foreign.yfinance_fetch_quote_fast("GOOGL")
+    cached = stock_quotes.stock_to_quote(stock_quotes.stock_from_quote("GOOGL", result))
+    assert cached["price"] == round(299.975 * 1328.5)
+    assert cached["reference_session"] == "2026-12-01"
+    assert cached["reference_date"] is cached["previous_close"] is cached["change_pct"] is None
+    assert await foreign.yfinance_fetch_quote_fast("GOOGL", require_regular_session=True) == {}
 
 
 @pytest.mark.asyncio

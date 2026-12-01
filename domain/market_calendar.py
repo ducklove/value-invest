@@ -1,4 +1,4 @@
-"""KRX 거래일과 포트폴리오 평가 시각. 임시 변경은 명시적 설정으로 적용한다.
+"""거래소 거래일과 포트폴리오 평가 시각.
 
 특수 세션일(현재는 수능일 후보: 11월 셋째 주 목요일, 15~21일)은 개장·마감
 시각이 KRX 공지로 바뀌므로 추정하지 않는다. ``closing_at`` 은 그런 날에
@@ -29,6 +29,25 @@ HOLIDAYS = {
                     "06-06 07-17 07-19 08-15 08-16 09-14 09-15 09-16 10-03 10-04 "
                     "10-09 10-11 12-25 12-27 12-31".split()),
 }
+
+# https://www.nyse.com/trade/hours-calendars
+# 조기 폐장일에도 정규장 종가가 있으므로 전일 종가를 찾을 때는 거래일이다.
+US_EQUITY_HOLIDAYS = {
+    2026: frozenset("01-01 01-19 02-16 04-03 05-25 06-19 07-03 09-07 11-26 12-25".split()),
+    2027: frozenset("01-01 01-18 02-15 03-26 05-31 06-18 07-05 09-06 11-25 12-24".split()),
+    2028: frozenset("01-17 02-21 04-14 05-29 06-19 07-04 09-04 11-23 12-25".split()),
+}
+
+
+def previous_us_equity_session(session: date) -> date | None:
+    """직전 미국 주식 정규장 날짜. 공식 일정 범위 밖이면 미확정."""
+    day = session - timedelta(days=1)
+    while day.year in US_EQUITY_HOLIDAYS:
+        if day.weekday() < 5 and day.strftime("%m-%d") not in US_EQUITY_HOLIDAYS[day.year]:
+            return day
+        day -= timedelta(days=1)
+    return None
+
 
 # https://kind.krx.co.kr/external/2026/11/05/000141/20261105000216/99303.htm
 ANNOUNCED_SESSIONS = {"2026-11-19": "16:30"}

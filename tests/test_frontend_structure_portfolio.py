@@ -603,7 +603,8 @@ def test_frontend_displays_stale_quotes_but_keeps_refreshing_them():
     assert "if (incomingRank < currentRank && quoteSnapshotIsRecent(current)) return false;" in utils
     assert utils.find("if (incomingRank < currentRank && quoteSnapshotIsRecent(current)) return false;") < utils.find("const currentTime = quoteSnapshotTimeValue(current);")
     assert "function mergeQuoteSupplementalFields(current, incoming)" in utils
-    assert "const fields = ['previous_close', 'trade_value'];" in utils
+    assert "!quoteValuePresent(next.trade_value) && quoteValuePresent(incoming.trade_value)" in utils
+    assert "!quoteValuePresent(next.previous_close) && quoteValuePresent(incoming.previous_close)" in utils
     assert "if (!quoteValuePresent(next.change_pct))" in utils
     assert "(price - previousClose) / previousClose * 100" in utils
     assert "function mergeQuoteSnapshot(current, incoming)" in utils

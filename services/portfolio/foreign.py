@@ -20,7 +20,7 @@ import logging
 import math
 import re
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 from zoneinfo import ZoneInfo
 
@@ -29,6 +29,7 @@ import httpx
 from core.cache import MemoryTTLCache
 from core.errors import DBError, ExternalServiceError
 from core.http import get_http_client
+from domain.market_calendar import previous_us_equity_session
 from domain.portfolio_codes import is_hong_kong_rmb_counter, is_korean_listing
 from repositories import corp_codes
 from repositories import portfolio as portfolio_repo
@@ -520,7 +521,10 @@ async def fetch_naver_foreign_quote(reuters_code: str) -> dict:
             price = float(price_str)
             change_str = str(d.get("compareToPreviousClosePrice", "0")).replace(",", "")
             change = float(change_str)
-            change_pct = float(d.get("fluctuationsRatio", 0))
+            ratio = d.get("fluctuationsRatio")
+            change_pct = float(ratio) if ratio not in (None, "") else (
+                round(change / (price - change) * 100, 2) if price > change else None
+            )
             nation = d.get("nationType", "")
             if is_hong_kong_rmb_counter(reuters_code):
                 nation = "CHN"
@@ -732,43 +736,54 @@ async def yfinance_fetch_quote_fast(ticker: str, *, require_regular_session: boo
         return {}
     try:
         payload = await asyncio.wait_for(fetch_yahoo_chart(ticker, range_="5d"), timeout=7.0)
-        rows = payload.get("rows") or []
-        values = [row["close"] for row in rows if row.get("close") is not None]
-        if not values:
-            return {}
+        rows = [row for row in payload.get("rows") or [] if row.get("close") is not None]
         meta = payload.get("meta") or {}
-        if require_regular_session:
-            session_date = datetime.fromtimestamp(
-                meta["regularMarketTime"], tz=ZoneInfo(meta["exchangeTimezoneName"]),
-            ).date().isoformat()
-            # Yahoo can publish regularMarketPrice before the same day's
-            # daily close is populated. Match the reference by session date.
-            previous_rows = [
-                row for row in rows
-                if row.get("session_date") and row["session_date"] < session_date and row.get("close") is not None
-            ]
-            if not previous_rows:
-                return {}
-            price = float(meta["regularMarketPrice"])
-            prev = float(max(previous_rows, key=lambda row: row["session_date"])["close"])
-        else:
-            price = float(meta.get("regularMarketPrice") or values[-1])
-            # chartPreviousClose precedes the requested range, not its last bar.
-            prev = float(values[-2] if len(values) >= 2 else meta.get("chartPreviousClose") or values[-1])
-        if not (math.isfinite(price) and math.isfinite(prev) and price > 0 and prev > 0):
+        regular_price = meta.get("regularMarketPrice")
+        stamp, zone = meta.get("regularMarketTime"), meta.get("exchangeTimezoneName")
+        latest = rows[-1] if rows else {}
+        price = float(regular_price or latest.get("close") or 0)
+        if not math.isfinite(price) or price <= 0:
             return {}
-        change = round(price - prev, 4) if prev else 0
-        change_pct = round(change / prev * 100, 2) if prev else None
+
+        session_date = None
+        if regular_price and stamp and zone:
+            session_date = datetime.fromtimestamp(stamp, tz=ZoneInfo(zone)).date().isoformat()
+        elif require_regular_session:
+            return {}
+        elif latest and math.isclose(float(latest["close"]), price, rel_tol=0, abs_tol=5e-7):
+            session_date = latest.get("session_date") or latest.get("date")
+
+        reference = {}
+        if session_date:
+            if zone == "America/New_York":
+                expected = previous_us_equity_session(date.fromisoformat(session_date))
+                if expected:
+                    reference = next((row for row in rows if row.get("session_date") == expected.isoformat()), {})
+            else:
+                # Yahoo can publish a current regular-market price while its daily bar is null.
+                by_session = {row.get("session_date") or row.get("date"): row for row in rows}
+                prior = max((day for day in by_session if day and day < session_date), default=None)
+                reference = by_session[prior] if prior else {}
+        prev = float(reference.get("close") or 0)
+        if not math.isfinite(prev) or prev <= 0:
+            if require_regular_session:
+                return {}
+            prev = None
+        change = price - prev if prev is not None else None
+        change_pct = round(change / prev * 100, 2) if prev is not None else None
         currency = (payload.get("currency") or infer_yf_currency(ticker)).upper()
         fx_rate = await fx.fx_rate_for_currency(currency)
-        price_krw = price * fx_rate
-        change_krw = change * fx_rate
         return {
-            "price": round(price_krw),
+            "price": round(price * fx_rate),
             "original_price": price,
             "original_currency": currency,
-            "change": round(change_krw),
+            "original_previous_close": prev,
+            "previous_close": round(prev * fx_rate) if prev is not None else None,
+            "change": round(change * fx_rate) if change is not None else None,
             "change_pct": change_pct,
+            "reference_session": session_date,
+            "reference_date": (reference.get("session_date") or reference.get("date")) if prev is not None else None,
+            "reference_source": "yahoo_daily" if prev is not None else None,
         }
     except (
         TimeoutError,

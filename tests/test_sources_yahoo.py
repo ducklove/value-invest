@@ -340,7 +340,10 @@ async def test_london_pence_quote_is_valued_in_pounds():
     kis.assert_not_awaited()
     rate.assert_awaited_with("GBP")
     assert quote == {"price": 10040, "change": 13, "change_pct": 0.13,
-                     "original_price": pytest.approx(5.578), "original_currency": "GBP"}
+                     "original_price": pytest.approx(5.578), "original_currency": "GBP",
+                     "previous_close": 10028, "original_previous_close": 5.571,
+                     "reference_session": "2026-10-02", "reference_date": "2026-10-01",
+                     "reference_source": "yahoo_daily"}
     assert series["currency"] == history_payload["currency"] == "GBP"
     assert [row["close"] for row in series["rows"]] == [5.494, 5.571, 5.578]
     assert [row["close"] for row in history_payload["rows"]] == [5.494, 5.571, 5.578]
