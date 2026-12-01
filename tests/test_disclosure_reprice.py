@@ -8,7 +8,7 @@ import json
 import unittest
 import zipfile
 import zlib
-from datetime import date
+from datetime import date, datetime
 from unittest.mock import AsyncMock, patch
 
 from _harness import TempDbMixin, seed_corp_codes, seed_user
@@ -21,7 +21,7 @@ from repositories import notifications as notifications_repo
 from routes import stocks as stocks_routes
 from services.dart import client as dart_client
 from services.market import stock_timeline
-from services.notifications import channels, engine
+from services.notifications import alert_delivery, channels, engine
 from services.portfolio import disclosure_reprice as dr
 from services.portfolio import valuation as valuation_service
 
@@ -527,6 +527,7 @@ class RepriceCacheAuthAmendmentAndPushIsolationTests(TempDbMixin):
             self.assertIsNone(guest_after["items"][0]["target_reprice"])
 
     async def test_push_only_calculates_latest_amendment_and_isolates_parser_exceptions(self):
+        self.enterContext(patch.object(alert_delivery, "now_kst", return_value=datetime(2026, 11, 25, 12, tzinfo=alert_delivery.KST)))
         rule_id = await notifications_repo.create_portfolio_alert(
             "u1", scope="all_stocks", alert_type="disclosure_new_all", threshold=0.0
         )
