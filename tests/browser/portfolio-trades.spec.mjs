@@ -1,5 +1,50 @@
 import { test, expect } from '@playwright/test';
 
+test('매매 종목 검색에서 두산 뒤에 계속 입력하고 우선주 코드도 한글 종목명으로 선택한다', async ({ page }) => {
+  await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+  const domestic = [
+    { stock_code: '000150', corp_name: '두산' },
+    { stock_code: '336260', corp_name: '두산퓨얼셀' },
+    { stock_code: '33626K', corp_name: '두산퓨얼셀1우' },
+  ];
+  await page.route(/\/api\/(?:search|portfolio\/search-domestic)\?/, route => {
+    const query = new URL(route.request().url()).searchParams.get('q').toUpperCase();
+    return route.fulfill({ json: domestic.filter(item => item.corp_name.includes(query) || item.stock_code === query) });
+  });
+  await page.route('**/api/portfolio/search-foreign?**', route => route.fulfill({ json: [
+    { stock_code: '33626K', stock_name: 'Doosanfc(1P)', exchange: 'Korea', currency: 'KRW' },
+  ] }));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/login?return_to=/portfolio');
+  await page.locator('#loginEmail').fill('browser@example.com');
+  await page.locator('#loginPassword').fill('browser-test-password');
+  await page.getByRole('button', { name: '이메일로 로그인' }).click();
+  await expect(page.locator('#pfBody tr[data-code="005930"]')).toBeVisible();
+  await page.getByRole('button', { name: '매매 기록', exact: true }).click();
+
+  const search = page.locator('#pfTradeStock');
+  const selected = page.locator('#pfTradeSelected');
+  await search.fill('두산');
+  await expect(selected).toContainText('두산 · 000150');
+  await expect(search).toHaveValue('두산');
+  await page.keyboard.insertText('퓨얼셀');
+  await expect(selected).toContainText('두산퓨얼셀 · 336260');
+  await expect(search).toHaveValue('두산퓨얼셀');
+  await page.keyboard.insertText('1우');
+  await expect(selected).toContainText('두산퓨얼셀1우 · 33626K');
+  await expect(search).toHaveValue('두산퓨얼셀1우');
+
+  await search.fill('33626k');
+  await expect(page.locator('#pfTradeStocks option[value="두산퓨얼셀1우 (33626K)"]')).toHaveCount(1);
+  await expect(selected).toContainText('두산퓨얼셀1우 · 33626K');
+  await expect(search).toHaveValue('33626k');
+  await page.locator('#pfTradeQuantity').fill('1');
+  await page.locator('#pfTradePrice').fill('10000');
+  await page.getByRole('button', { name: '변경 내용 확인' }).click();
+  await expect(page.locator('#pfTradePreview')).toContainText('두산퓨얼셀1우 매수');
+});
+
 test('매매 기록에서 미리보기·매수·매도 후 현금과 보유 수량이 새로고침에도 유지된다', async ({ page }, testInfo) => {
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
   await page.goto('/login?return_to=/portfolio');

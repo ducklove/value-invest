@@ -4,7 +4,29 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import httpx
+
 from services.portfolio import foreign, names
+
+
+async def test_domestic_trade_search_finds_preferred_share_by_name_or_code():
+    master = {"336260": "두산퓨얼셀", "33626K": "두산퓨얼셀1우", "33626L": "두산퓨얼셀2우B"}
+    dart = AsyncMock(return_value=[{"stock_code": "336260", "corp_name": "두산퓨얼셀"}])
+    with patch.object(names.namuh_listing, "nh_stock_names", new=AsyncMock(return_value=master)), \
+         patch.object(names.corp_codes, "search_corp", new=dart):
+        assert [item["stock_code"] for item in await names.search_domestic("두산퓨얼셀")] == ["336260", "33626K", "33626L"]
+        preferred = {"stock_code": "33626K", "corp_name": "두산퓨얼셀1우"}
+        assert (await names.search_domestic("두산퓨얼셀1우"))[0] == preferred
+        assert await names.search_domestic(" 33626k ") == [preferred]
+
+
+async def test_domestic_trade_search_uses_dart_and_code_resolver_when_master_is_unavailable():
+    dart_rows = [{"stock_code": "005930", "corp_name": "삼성전자"}]
+    with patch.object(names.namuh_listing, "nh_stock_names", new=AsyncMock(side_effect=httpx.ReadTimeout("timeout"))), \
+         patch.object(names.corp_codes, "search_corp", new=AsyncMock(side_effect=[dart_rows, []])), \
+         patch.object(foreign, "resolve_name", new=AsyncMock(return_value="두산퓨얼셀1우")):
+        assert await names.search_domestic("삼성전자") == dart_rows
+        assert await names.search_domestic("33626K") == [{"stock_code": "33626K", "corp_name": "두산퓨얼셀1우"}]
 
 
 async def test_cash_asset_uses_static_label():

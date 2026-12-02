@@ -10,9 +10,10 @@ from repositories.broker_secrets import BrokerError
 from services.brokers import namuh_listing as listing
 
 
-def nh_row(code, market="1", stopped=False):
+def nh_row(code, market="1", stopped=False, name=""):
     row = bytearray(b" " * 236 + b"\n")
     row[:7] = (code + market).encode("ascii")
+    row[7:48] = name.encode("cp949").ljust(41)
     row[161:162] = b"Y" if stopped else b"N"
     return bytes(row)
 
@@ -34,9 +35,12 @@ class NamuhListingTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(lock.stop)
 
     def test_parser_keeps_stopped_preferred_etf_etn_and_alphanumeric_codes(self):
-        data = (nh_row("005930", stopped=True) + nh_row("000660", "4") + nh_row("02826K")
+        data = (nh_row("005930", stopped=True, name="*삼성전자") + nh_row("000660", "4") + nh_row("33626K", name="두산퓨얼셀1우")
                 + nh_row("069500") + nh_row("500023", "A") + nh_row("0001A0", "4"))
-        self.assertEqual(listing.parse_nh_master(data), {"005930", "000660", "02826K", "069500", "500023", "0001A0"})
+        names = listing.parse_nh_master(data)
+        self.assertEqual(set(names), {"005930", "000660", "33626K", "069500", "500023", "0001A0"})
+        self.assertEqual(names["005930"], "삼성전자")
+        self.assertEqual(names["33626K"], "두산퓨얼셀1우")
         self.assertEqual(listing.parse_konex_master(konex_zip(["0203K0", "0070X0"])), {"0203K0", "0070X0"})
 
     def test_invalid_and_incomplete_masters_are_not_an_empty_listing(self):
@@ -61,10 +65,11 @@ class NamuhListingTests(unittest.IsolatedAsyncioTestCase):
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
             with patch.object(listing, "get_http_client", AsyncMock(return_value=client)):
-                first, second = await asyncio.gather(listing.listed_codes(), listing.listed_codes())
+                first, second, names = await asyncio.gather(listing.listed_codes(), listing.listed_codes(), listing.nh_stock_names())
                 self.assertEqual(await listing.listed_codes(), first)
         self.assertEqual(first, second)
         self.assertEqual(len(first), 1010)
+        self.assertEqual(len(names), 1000)
         self.assertIn("200000", first)
         self.assertNotIn("072610", first)
         self.assertEqual(calls, [listing.NH_MASTER_URL, listing.KONEX_MASTER_URL])

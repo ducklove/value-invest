@@ -1217,6 +1217,11 @@ async def resolve_name(code: str = Query(..., min_length=1)):
     return await names.resolve_portfolio_name(code)
 
 
+@router.get("/api/portfolio/search-domestic")
+async def search_domestic(q: str = Query(..., min_length=1)):
+    return await names.search_domestic(q)
+
+
 @router.get("/api/portfolio/search-foreign")
 async def search_foreign(q: str = Query(..., min_length=1), limit: int = Query(8, ge=1, le=20)):
     return await foreign.search_foreign_tickers(q, limit=limit)

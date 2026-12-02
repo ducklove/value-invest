@@ -2,6 +2,7 @@
 const _pfTrade = { selected: null, choices: [], preview: null, payload: null, pending: null, busy: false, search: 0 };
 const _pfTradeEl = id => document.getElementById(`pfTrade${id}`);
 const _pfTradeFmt = value => Number(value).toLocaleString('ko-KR', { maximumFractionDigits: 8 });
+const _pfTradeStockLabel = item => `${item.name} (${item.code})`;
 const _pfTradeIsExchange = () => _pfTrade.selected?.code.startsWith('CASH_') || false;
 
 function _pfTradeMode() {
@@ -58,7 +59,7 @@ function _pfTradeOptions(items) {
   const currencies = [..._pfTradeEl('ExchangeTo').options].map(option => option.value);
   const cashChoices = currencies.map(currency => ({ code: `CASH_${currency}`, name: `${currency} 현금`, currency }));
   _pfTrade.choices = [...new Map([...cashChoices, ...items].map(i => [i.code, i])).values()];
-  _pfTradeEl('Stocks').innerHTML = _pfTrade.choices.map(i => `<option value="${escapeHtml(`${i.name} (${i.code})`)}"></option>`).join('');
+  _pfTradeEl('Stocks').innerHTML = _pfTrade.choices.map(i => `<option value="${escapeHtml(_pfTradeStockLabel(i))}"></option>`).join('');
 }
 
 function _pfTradeInvalidate() {
@@ -89,10 +90,10 @@ function _pfTradeCurrency() {
     : '검색 결과에서 종목을 선택하세요.';
 }
 
-function _pfTradeSelect(item) {
+function _pfTradeSelect(item, { updateInput = true } = {}) {
   const previousCode = _pfTrade.selected?.code;
   _pfTrade.selected = item;
-  _pfTradeEl('Stock').value = `${item.name} (${item.code})`;
+  if (updateInput) _pfTradeEl('Stock').value = _pfTradeStockLabel(item);
   const holding = PfStore.items.find(i => i.stock_code === item.code);
   _pfTradeEl('Currency').value = holding?.currency || item.currency || 'KRW';
   _pfTradeEl('Currency').disabled = Boolean(holding);
@@ -126,32 +127,33 @@ function _pfTradeCosts() {
 
 async function _pfTradeSearch() {
   const query = _pfTradeEl('Stock').value.trim();
+  const normalized = query.toLowerCase();
   const version = ++_pfTrade.search;
-  const exact = _pfTrade.choices.find(i => [i.code, i.name, `${i.name} (${i.code})`].some(v => v.toLowerCase() === query.toLowerCase()));
+  const exact = _pfTrade.choices.find(i => _pfTradeStockLabel(i).toLowerCase() === normalized ||
+    (i.code.startsWith('CASH_') && [i.code, i.name].some(value => value.toLowerCase() === normalized)));
   _pfTrade.selected = null;
+  if (exact) { _pfTradeSelect(exact, { updateInput: false }); return; }
   _pfTradeMode();
   _pfTradeEl('Currency').disabled = false;
-  if (exact) { _pfTradeSelect(exact); return; }
   _pfTradeCurrency();
   if (!query) return;
   await new Promise(resolve => setTimeout(resolve, 250));
   if (version !== _pfTrade.search) return;
-  const [domestic, overseas, direct] = await Promise.all([
-    apiFetchJson(`/api/search?q=${encodeURIComponent(query)}`, { fallback: [] }),
+  const [domestic, overseas] = await Promise.all([
+    apiFetchJson(`/api/portfolio/search-domestic?q=${encodeURIComponent(query)}`, { fallback: [] }),
     pfIsForeignSearchQuery(query) ? apiFetchJson(`/api/portfolio/search-foreign?q=${encodeURIComponent(query)}&limit=8`, { fallback: [] }) : [],
-    /^[0-9][0-9A-Z]{5}$/i.test(query) ? apiFetchJson(`/api/portfolio/resolve-name?code=${encodeURIComponent(query)}`, { fallback: {} }) : {},
   ]);
   if (version !== _pfTrade.search || !_pfTradeEl('Dialog').open) return;
   const items = [
     ...PfStore.items.map(i => ({ code: i.stock_code, name: i.stock_name, currency: i.currency })),
-    ...(Array.isArray(domestic) ? domestic : []).map(i => ({ code: i.stock_code, name: i.corp_name, currency: 'KRW' })),
     ...(Array.isArray(overseas) ? overseas : []).map(pfForeignSearchItem).filter(Boolean),
+    ...(Array.isArray(domestic) ? domestic : []).map(i => ({ code: i.stock_code, name: i.corp_name, currency: 'KRW' })),
     ...pfMatchedSpecialAssets(query).map(i => ({ code: i.code, name: i.name, currency: 'KRW' })),
-    ...(direct?.stock_name ? [{ code: direct.stock_code, name: direct.stock_name, currency: 'KRW' }] : []),
   ];
   _pfTradeOptions(items);
-  const found = _pfTrade.choices.find(i => i.code.toLowerCase() === query.toLowerCase() || i.name.toLowerCase() === query.toLowerCase());
-  if (found) _pfTradeSelect(found);
+  const found = _pfTrade.choices.find(i => i.code.toLowerCase() === normalized) ||
+    _pfTrade.choices.find(i => i.name.toLowerCase() === normalized);
+  if (found) _pfTradeSelect(found, { updateInput: false });
 }
 
 function _pfTradeRead() {

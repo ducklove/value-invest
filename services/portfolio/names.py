@@ -14,6 +14,12 @@ patch ``services.portfolio.foreign.<fn>``.
 
 from __future__ import annotations
 
+import logging
+
+import httpx
+
+from repositories import corp_codes
+from services.brokers import namuh_listing
 from services.portfolio import foreign
 from services.portfolio.identifiers import (
     CASH_NAMES,
@@ -23,6 +29,39 @@ from services.portfolio.identifiers import (
     normalize_portfolio_code,
     static_foreign_ticker,
 )
+
+logger = logging.getLogger(__name__)
+
+
+async def search_domestic(query: str) -> list[dict]:
+    """Find tradeable domestic codes, including share classes absent from DART."""
+    query = normalize_portfolio_code(query)
+    if not query:
+        return []
+    try:
+        stock_names = await namuh_listing.nh_stock_names()
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.debug("NH stock master unavailable for portfolio search: %s", exc)
+        stock_names = {}
+
+    exact_name = stock_names.get(query)
+    if exact_name:
+        return [{"stock_code": query, "corp_name": exact_name}]
+
+    matches = []
+    for code, name in stock_names.items():
+        normalized_name = name.upper()
+        if name and (query in normalized_name or query in code):
+            priority = 0 if normalized_name == query else 1 if normalized_name.startswith(query) else 2
+            matches.append((priority, len(name), name, code))
+    results = {code: {"stock_code": code, "corp_name": name} for _, _, name, code in sorted(matches)[:20]}
+    for item in await corp_codes.search_corp(query):
+        results.setdefault(item["stock_code"], item)
+    if is_korean_stock(query) and query not in results:
+        resolved = await resolve_portfolio_name(query)
+        if resolved["stock_name"]:
+            results[query] = {"stock_code": query, "corp_name": resolved["stock_name"]}
+    return list(results.values())[:20]
 
 
 async def resolve_portfolio_name(code: str) -> dict:

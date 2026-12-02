@@ -236,12 +236,13 @@ test('국내 매도는 0.2% 거래세가 수수료 합계에 자동 반영되고
 });
 
 test('종목 검색은 새 종목을 선택하되 보유 수량을 미리 등록하지 않는다', async () => {
-  const s = setup(path => path.startsWith('/api/search') ? [{ stock_code: '000660', corp_name: 'SK하이닉스' }] : []);
+  const s = setup(path => path.startsWith('/api/portfolio/search-domestic') ? [{ stock_code: '000660', corp_name: 'SK하이닉스' }] : []);
   try {
     s.w.pfOpenTrade();
     s.fill('Stock', '000660');
     await new Promise(resolve => setTimeout(resolve, 300));
-    assert.equal(s.el('Stock').value, 'SK하이닉스 (000660)');
+    assert.equal(s.el('Stock').value, '000660');
+    assert.match(s.el('Selected').textContent, /SK하이닉스 · 000660/);
     assert.equal(s.calls.filter(c => c.options.method === 'POST' || c.options.method === 'PUT').length, 0);
   } finally { s.dom.window.close(); }
 });
