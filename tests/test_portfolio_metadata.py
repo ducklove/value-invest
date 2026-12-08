@@ -43,7 +43,7 @@ class PortfolioMetadataTests(TempDbMixin):
         with patch.object(route.fx, "price_to_krw", AsyncMock(side_effect=AssertionError("환율 조회 금지"))):
             saved = await route.save_holding_metadata("005930", self.request(self.aid), {
                 "stock_name": "내 삼성전자", "group_name": group, "target_price": 120000,
-                "memo": "장기 보유", "created_at": "2020-02-20",
+                "memo": "장기 보유", "created_at": "2020-02-20", "dividend_per_share_override": 1234.5,
             })
         await portfolio.update_portfolio_benchmark("u1", "005930", "IDX_SP500")
         self.assertNotIn("quantity", saved)
@@ -59,6 +59,7 @@ class PortfolioMetadataTests(TempDbMixin):
             self.assertEqual(item["group_name"], group)
             self.assertEqual(item["memo"], "장기 보유")
             self.assertEqual(item["target_price"], 120000)
+            self.assertEqual(item["dividend_per_share_override"], 1234.5)
             self.assertEqual(item["benchmark_code"], "IDX_SP500")
             self.assertEqual(item["created_at"], "2020-02-20T00:00:00")
             self.assertEqual(item["sort_order"], 0)
@@ -70,7 +71,9 @@ class PortfolioMetadataTests(TempDbMixin):
                         {"stock_name": " "}, {"stock_name": None}, {"stock_name": "가" * 81},
                         {"target_price": float("nan")}, {"target_price": True},
                         {"target_price_disabled": "false"}, {"created_at": "2026-02-30"},
-                        {"memo": "가" * 501}, {"group_name": "없는 그룹"}):
+                        {"memo": "가" * 501}, {"group_name": "없는 그룹"},
+                        {"dividend_per_share_override": -1}, {"dividend_per_share_override": True},
+                        {"dividend_per_share_override": float("inf")}):
             with self.subTest(payload=payload), self.assertRaises(HTTPException) as error:
                 await route.save_holding_metadata("005930", self.request(self.aid), payload)
             self.assertEqual(error.exception.status_code, 400)

@@ -596,6 +596,22 @@ class PortfolioTests(TempDbMixin):
         items = await portfolio_repo.get_portfolio("u1")
         self.assertEqual(len(items[0]["memo"]), portfolio_repo.MEMO_MAX_LEN)
 
+    async def test_dividend_per_share_override_roundtrip_and_preserve(self):
+        code = "005930"
+        await portfolio_repo.save_portfolio_item("u1", code, "삼성전자", 100, 65000)
+        self.assertIsNone((await portfolio_repo.get_portfolio("u1"))[0]["dividend_per_share_override"])
+
+        payload = {"stock_name": "삼성전자", "quantity": 100, "avg_price": 65000}
+        with patch.object(portfolio_route, "get_current_user", AsyncMock(return_value={"google_sub": "u1"})):
+            saved = await portfolio_route.save_portfolio_item(code, None, {**payload, "dividend_per_share_override": 125.5})
+            self.assertEqual(saved["dividend_per_share_override"], 125.5)
+            await portfolio_route.save_portfolio_item(code, None, {**payload, "quantity": 200})
+            self.assertEqual((await portfolio_repo.get_portfolio("u1"))[0]["dividend_per_share_override"], 125.5)
+
+            for value in (0, None):
+                await portfolio_route.save_portfolio_item(code, None, {**payload, "dividend_per_share_override": value})
+                self.assertEqual((await portfolio_repo.get_portfolio("u1"))[0]["dividend_per_share_override"], value)
+
     async def test_target_price_default_null(self):
         """신규 등록 시 target_price 미전달이면 NULL → 프론트에서 자동 계산 경로."""
         await portfolio_repo.save_portfolio_item("u1", "005930", "삼성전자", 100, 65000)

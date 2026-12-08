@@ -172,6 +172,17 @@ async function savePortfolioEdit(stockCode, stockName, row) {
     : { stock_name: stockName, quantity: qty, avg_price: price, avg_price_currency: avgPriceCurrency };
   if (metadataOnly && stockName !== existingItem?.stock_name) body.stock_name = stockName;
   if (createdAt) body.created_at = createdAt;
+  const dpsEl = editRow.querySelector('.js-pf-edit-dps');
+  if (dpsEl) {
+    const rawDps = dpsEl.value.trim();
+    const dps = rawDps ? Number(rawDps.replace(/,/g, '')) : null;
+    if (rawDps && (!/^(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(rawDps) || !Number.isFinite(dps) || dps > 1e12)) {
+      showToast('주당 배당액을 0원 이상 1조원 이하의 숫자로 입력해 주세요.');
+      dpsEl.focus();
+      return;
+    }
+    if (dps !== (existingItem?.dividend_per_share_override ?? null)) body.dividend_per_share_override = dps;
+  }
   // 메모는 값이 바뀐 경우에만 payload 에 실는다 — 메모 컬럼을 숨겨둔
   // 사용자가 수량만 고쳐도 input 이 렌더되긴 하므로, 변경분만 보내면
   // 서버의 "미전달 = 기존값 유지" 규칙과 자연스럽게 맞물린다.
@@ -239,6 +250,7 @@ async function savePortfolioEdit(stockCode, stockName, row) {
       if ('target_price_disabled' in data) item.target_price_disabled = !!data.target_price_disabled;
       if ('target_price_formula' in data) item.target_price_formula = data.target_price_formula;
       if ('memo' in data) item.memo = data.memo;
+      if ('dividend_per_share_override' in data) item.dividend_per_share_override = data.dividend_per_share_override;
     }
     PfStore.edit.savingCode = null;
     PfStore.edit.code = null;
@@ -610,7 +622,7 @@ function _targetFormulaVariables(item, allItems) {
   const variables = {
     BPS: toFiniteNumber(metrics.bps),
     EPS: toFiniteNumber(metrics.eps),
-    DPS: toFiniteNumber(metrics.dps ?? item.trailingDps),
+    DPS: toFiniteNumber(metrics.dps ?? item.trailing_dps),
   };
   variables['\ubcf4\uc720\uc9c0\ubd84'] = _holdingValueForItem(item, allItems);
   variables['\ubcf8\uc8fc\uac00\uaca9'] = _isPreferredStock(item.stock_code) ? _preferredCommonPriceForItem(item, allItems) : null;

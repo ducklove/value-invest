@@ -693,10 +693,7 @@ async def get_portfolio(request: Request):
     needs_resolve = [it for it in items if not it.get("benchmark_code")]
     for item in needs_resolve:
         item["benchmark_code"] = _resolve_default_benchmark_fast(item["stock_code"])
-    # Annotate with trailing dividend per share so the UI can show a
-    # "배당액" column (= trailing_dps × quantity). Multiplying on the
-    # client keeps the number fresh while the user edits quantity in
-    # the inline edit row.
+    # Keep the trailing source value available for automatic display and target formulas.
     codes = [it["stock_code"] for it in items]
     dividends.schedule_for_portfolio(codes)
     metric_codes = list(dict.fromkeys(
@@ -875,10 +872,13 @@ async def _parse_holding_metadata(user: dict, stock_code: str, payload: dict, av
             )
         memo_kwarg["memo"] = memo_value or None
 
-    return {
+    metadata = {
         "group_name": group_name, "benchmark_code": benchmark_code, "created_at": created_at,
         **target_price_kwarg, **memo_kwarg,
     }
+    if "dividend_per_share_override" in payload:
+        metadata["dividend_per_share_override"] = payload["dividend_per_share_override"]
+    return metadata
 
 
 @router.put("/api/portfolio/{stock_code}/metadata")
@@ -902,7 +902,7 @@ async def save_holding_metadata(stock_code: str, request: Request, payload: dict
         raise HTTPException(status_code=404, detail="보유 종목을 찾을 수 없습니다.")
     # 계좌별 편집 응답에 합산 잔고가 섞이지 않도록 설정만 반환한다.
     fields = {"stock_code", "stock_name", "group_name", "benchmark_code", "created_at",
-              "target_price", "target_price_formula", "target_price_disabled", "memo"}
+              "target_price", "target_price_formula", "target_price_disabled", "memo", "dividend_per_share_override"}
     return {"ok": True, **{key: value for key, value in result.items() if key in fields}}
 
 

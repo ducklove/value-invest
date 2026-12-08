@@ -149,6 +149,7 @@ async def get_portfolio(google_sub: str, account_id: str | None = None) -> list[
                created_at, target_price,
                COALESCE(target_price_disabled, 0) AS target_price_disabled,
                NULLIF(target_price_formula, '') AS target_price_formula,
+               dividend_per_share_override,
                pair_long_code,
                NULLIF(memo, '') AS memo
         FROM user_portfolio
@@ -599,6 +600,7 @@ _TARGET_PRICE_UNCHANGED = object()
 _TARGET_DISABLED_UNCHANGED = object()
 _TARGET_FORMULA_UNCHANGED = object()
 _MEMO_UNCHANGED = object()
+_DIVIDEND_PER_SHARE_UNCHANGED = object()
 
 MEMO_MAX_LEN = 500
 
@@ -638,6 +640,7 @@ async def _save_portfolio_projection(
     target_price_disabled=_TARGET_DISABLED_UNCHANGED,
     target_price_formula=_TARGET_FORMULA_UNCHANGED,
     memo=_MEMO_UNCHANGED,
+    dividend_per_share_override=_DIVIDEND_PER_SHARE_UNCHANGED,
     custom_name: str | None = None,
 ) -> dict:
     """target_price 인자의 의미:
@@ -669,7 +672,7 @@ async def _save_portfolio_projection(
         # date). Only overwrite created_at when the caller explicitly passes
         # one — that's how the UI's 등록일자 edit gets through.
         cursor = await db.execute(
-            "SELECT stock_name, stock_name_custom, sort_order, group_name, benchmark_code, created_at, COALESCE(avg_price_currency, 'KRW') AS avg_price_currency, target_price, COALESCE(target_price_disabled, 0) AS target_price_disabled, target_price_formula, pair_long_code, memo FROM user_portfolio WHERE google_sub = ? AND stock_code = ?",
+            "SELECT stock_name, stock_name_custom, sort_order, group_name, benchmark_code, created_at, COALESCE(avg_price_currency, 'KRW') AS avg_price_currency, target_price, COALESCE(target_price_disabled, 0) AS target_price_disabled, target_price_formula, pair_long_code, memo, dividend_per_share_override FROM user_portfolio WHERE google_sub = ? AND stock_code = ?",
             (google_sub, stock_code),
         )
         existing = await cursor.fetchone()
@@ -737,6 +740,8 @@ async def _save_portfolio_projection(
             memo = existing["memo"] if existing else None
         memo = str(memo or "").strip()[:MEMO_MAX_LEN] or None
         memo_db = memo or ""
+        if dividend_per_share_override is _DIVIDEND_PER_SHARE_UNCHANGED:
+            dividend_per_share_override = existing["dividend_per_share_override"] if existing else None
 
         if sort_order is None and not existing:
             cursor = await db.execute(
@@ -749,8 +754,8 @@ async def _save_portfolio_projection(
 
         await db.execute(
             """
-            INSERT INTO user_portfolio (google_sub, stock_code, stock_name, quantity, avg_price, avg_price_currency, sort_order, currency, group_name, benchmark_code, created_at, target_price, target_price_disabled, target_price_formula, memo, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO user_portfolio (google_sub, stock_code, stock_name, quantity, avg_price, avg_price_currency, sort_order, currency, group_name, benchmark_code, created_at, target_price, target_price_disabled, target_price_formula, memo, dividend_per_share_override, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(google_sub, stock_code) DO UPDATE SET
                 stock_name = excluded.stock_name,
                 quantity = excluded.quantity,
@@ -764,9 +769,10 @@ async def _save_portfolio_projection(
                 target_price_disabled = excluded.target_price_disabled,
                 target_price_formula = excluded.target_price_formula,
                 memo = excluded.memo,
+                dividend_per_share_override = excluded.dividend_per_share_override,
                 updated_at = excluded.updated_at
             """,
-            (google_sub, stock_code, stock_name, quantity, avg_price, avg_price_currency, sort_order, currency, group_name, benchmark_code, created_at, target_price, target_price_disabled, target_price_formula_db, memo_db, now),
+            (google_sub, stock_code, stock_name, quantity, avg_price, avg_price_currency, sort_order, currency, group_name, benchmark_code, created_at, target_price, target_price_disabled, target_price_formula_db, memo_db, dividend_per_share_override, now),
         )
         # 이 종목(롱)을 가리키는 페어 숏들의 그룹을 함께 이동 — 스냅샷 등
         # user_portfolio.group_name 을 직접 읽는 경로와의 일관성 유지.
@@ -787,6 +793,7 @@ async def _save_portfolio_projection(
         "target_price_disabled": target_price_disabled,
         "target_price_formula": target_price_formula,
         "memo": memo,
+        "dividend_per_share_override": dividend_per_share_override,
     }
 
 

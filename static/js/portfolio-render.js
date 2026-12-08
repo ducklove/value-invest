@@ -224,39 +224,27 @@ function renderPortfolio(options = {}) {
     const marketValue = price !== null ? qty * price : null;
     const rawReturn = avgPriceKrw > 0 && price !== null ? ((price - avgPriceKrw) / avgPriceKrw * 100) : null;
     const returnPct = rawReturn !== null && qty < 0 ? -rawReturn : rawReturn;
-    // Derived columns added on the client so sorting and live edits use
-    // the same values the row cells render:
-    //   dividendAmount — trailing dividend per share × quantity.
-    //                    pfSort() compares numbers directly, so null
-    //                    sinks to the bottom via the shared -Infinity
-    //                    fallback (no extra sort plumbing needed).
-    //   createdAtSort — created_at as YYYY-MM-DD for lexicographic
-    //                    ascending = oldest first, matching user intent.
-    // 거래대금 = 시장 누적 거래대금 (원). quote.trade_value 는 현재 한국
-    // 주식 경로 (KIS WS + HTTP) 에서만 전달. 해외/현금/금/크립토는
-    // null → UI 에서 '-' 로 렌더. 추후 yfinance / Naver world / KIS
-    // 해외 경로에서도 채우면 자동 적용됨.
+    // 거래대금은 시세 공급자가 전달한 누적 원화 거래대금이다.
     const tradingValue = (price !== null && q.trade_value !== undefined && q.trade_value !== null)
       ? Number(q.trade_value)
       : null;
-    const trailingDps = item.trailing_dps ?? null;
+    const dividendPerShare = item.dividend_per_share_override ?? item.trailing_dps ?? null;
     // Short / 선물매도 포지션 (qty < 0) 은 실제로는 배당락 만큼 현금
     // 지급 의무가 있어 금융 수학적으로는 음수 배당이 맞지만, 포트폴리오
     // 대시보드에서는 "내가 수취할 연간 배당" 이라는 단순한 의미로 쓰이는
     // 편이 일반적. 따라서 음수·0 수량에는 배당 적용 없음으로 '-' 표시.
-    const dividendAmount = (trailingDps !== null && qty > 0) ? trailingDps * qty : null;
-    // 시가배당률 = 직전 연간 배당 ÷ 현재가. price 도 quote 에서 이미 KRW
-    // 환산된 값이라 trailingDps(KRW) 와 단위가 맞음. 현재가 누락이거나
+    const dividendAmount = (dividendPerShare !== null && qty > 0) ? dividendPerShare * qty : null;
+    // 시가배당률 = 주당 배당액 ÷ 현재가. 두 값 모두 KRW 기준이다. 현재가 누락이거나
     // 음수·0 포지션은 계산 의미 없음.
-    const dividendYield = (trailingDps !== null && price !== null && price > 0 && qty > 0)
-      ? (trailingDps / price * 100)
+    const dividendYield = (dividendPerShare !== null && price !== null && price > 0 && qty > 0)
+      ? (dividendPerShare / price * 100)
       : null;
     const createdAtSort = item.created_at ? item.created_at.slice(0, 10) : '';
     return {
       ...item, cur, price, change, changePct, qty, avgPrice, avgPriceCurrency, avgPriceKrw,
       invested, marketValue, returnPct, dailyPnl,
       tradingValue,
-      trailingDps, dividendAmount, dividendYield, createdAtSort,
+      dividendPerShare, dividendAmount, dividendYield, createdAtSort,
     };
   });
 
@@ -646,7 +634,7 @@ function renderPortfolio(options = {}) {
   // DB 값으로 덮어써지는 문제가 있었다. 목표가 × 버튼으로 input 을
   // 비워도 즉시 '자동 계산 값' 으로 복원되던 증상이 대표적.
   // 따라서 DOM 교체 전에 현재 값을 snapshot 하고, 교체 후에 복원한다.
-  const _editInputIds = ['pfEditPrice', 'pfEditPriceCurrency', 'pfEditTarget', 'pfEditQty', 'pfEditCreatedAt', 'pfEditMemo'];
+  const _editInputIds = ['pfEditPrice', 'pfEditPriceCurrency', 'pfEditTarget', 'pfEditQty', 'pfEditDps', 'pfEditCreatedAt', 'pfEditMemo'];
   const _preservedEdit = PfStore.edit.code ? {} : null;
   if (_preservedEdit) {
     for (const id of _editInputIds) {
@@ -677,6 +665,8 @@ function renderPortfolio(options = {}) {
     const isRp = r.stock_code === 'CMA_RP_KRW';
     const isFutures = pfIsFuturesHolding(r);
     const isFuturesValue = ['FUTURES_BASE_KRW', 'FUTURES_PNL_KRW'].includes(r.stock_code);
+    const dpsSource = r.dividend_per_share_override != null ? '직접 입력' : '자동';
+    const dpsText = r.dividendPerShare === null ? '-' : _fp(r.dividendPerShare, 6);
     const isSpecialFloat = ['KRX_GOLD', 'CMA_RP_KRW', 'CRYPTO_BTC', 'CRYPTO_ETH', 'CRYPTO_USDT'].includes(r.stock_code) || isCash || isFuturesValue;
     const curTag = isFuturesValue ? '<span class="pf-stock-code" title="수량 열은 원화 평가 금액입니다. 계약 수는 선물 잔고에서 확인하세요.">평가액 · 원</span>' : isRp ? '<span class="pf-stock-code" title="수량은 최근 잔고 동기화 시점의 RP 평가액(원)입니다.">평가액 · 원</span>' : r.stock_code === 'KRX_GOLD' ? '<span class="pf-stock-code">원/g</span>' : r.cur !== 'KRW' ? `<span class="pf-stock-code">${r.cur}</span>` : '';
     const qtyStep = isSpecialFloat ? 'any' : '1';
@@ -744,6 +734,9 @@ function renderPortfolio(options = {}) {
       groupEditCell += `<select class="pf-pair-select js-pf-pair" title="롱숏 페어 — 묶을 롱 종목 선택"${editAttrs}>${pairOpts}</select>`;
     }
     if (isEditing) {
+      const autoDps = r.trailing_dps == null ? '자동' : `자동 ${fmtNum(r.trailing_dps, { maxDecimals: 6 })}`;
+      const dpsInput = (isCash || isFutures || isFuturesValue) ? dpsText
+        : `<input class="pf-edit-input js-pf-edit-dps" id="pfEditDps" value="${r.dividend_per_share_override ?? ''}" type="text" inputmode="decimal" placeholder="${escapeHtml(autoDps)}" aria-label="주당 배당액 (원)" title="원화 기준. 비워 두면 자동값을 사용합니다."${editAttrs}>`;
       return `<tr data-code="${safeCode}"${rowClass}${heatAttrs}${pair.attrs}>
         <td class="pf-stock-cell pf-stock-cell-editing"><div class="pf-stock-layout">${pair.marker || '<span class="pf-row-position" aria-hidden="true"></span>'}${stockEditIdentity}</div></td>
         <td class="pf-col-group">${groupEditCell}</td>
@@ -759,6 +752,7 @@ function renderPortfolio(options = {}) {
         <td class="pf-col-num pf-col-qty"><input class="pf-edit-input js-pf-edit-qty" id="pfEditQty" value="${r.qty}" type="number" step="${qtyStep}"${balanceAttrs}></td>
         <td class="pf-col-num pf-col-mktval">${r.marketValue !== null ? _fp(r.marketValue) : '-'}</td>
         <td class="pf-col-num pf-col-daypnl">${pfDailyAmountCellHtml(r, 'dailyPnl')}</td>
+        <td class="pf-col-num pf-col-dps">${dpsInput}</td>
         <td class="pf-col-num pf-col-dividend">${r.dividendAmount !== null ? _fp(r.dividendAmount) : '-'}</td>
         <td class="pf-col-num pf-col-divyield">${r.dividendYield !== null ? fmtPct(r.dividendYield, false) : '-'}</td>
         <td class="pf-col-num pf-col-weight">${fmtPct(weight)}</td>
@@ -785,6 +779,7 @@ function renderPortfolio(options = {}) {
       <td class="pf-col-num pf-col-qty">${fmtQty(r.qty)}</td>
       <td class="pf-col-num pf-col-mktval">${r.marketValue !== null ? _fp(r.marketValue) : '-'}</td>
       <td class="pf-col-num pf-col-daypnl">${pfDailyAmountCellHtml(r, 'dailyPnl')}</td>
+      <td class="pf-col-num pf-col-dps" title="${dpsSource}">${dpsText}</td>
       <td class="pf-col-num pf-col-dividend">${r.dividendAmount !== null ? _fp(r.dividendAmount) : '-'}</td>
       <td class="pf-col-num pf-col-divyield">${r.dividendYield !== null ? fmtPct(r.dividendYield, false) : '-'}</td>
       <td class="pf-col-num pf-col-weight">${fmtPct(weight)}</td>
@@ -794,7 +789,7 @@ function renderPortfolio(options = {}) {
         ${document.getElementById('pfTradeDialog') && r.qty >= 0 && !isFuturesValue ? `<button type="button" class="pf-row-btn js-pf-trade" title="${isCash ? '다른 통화로 환전 기록' : '매수·매도 기록'}">${isCash ? '환전' : '매매'}</button>` : ''}
         <button type="button" class="pf-row-btn delete js-pf-delete" title="매도 또는 등록 삭제" aria-label="${escapeHtml(r.stock_name)} 보유분 정리">✕</button>
       `}
-        <button type="button" class="pf-row-btn edit js-pf-edit" title="${metadataOnly ? '종목명·그룹·목표가·벤치마크·등록일·메모 수정' : '보유 정보 수정 (현금 변동 없음)'}" aria-label="${escapeHtml(r.stock_name)} 보유 정보 편집">✎</button>
+        <button type="button" class="pf-row-btn edit js-pf-edit" title="${metadataOnly ? '종목명·그룹·목표가·주당 배당액·벤치마크·등록일·메모 수정' : '보유 정보 수정 (현금 변동 없음)'}" aria-label="${escapeHtml(r.stock_name)} 보유 정보 편집">✎</button>
       </div></td>
     </tr>`;
   }).join('');
@@ -832,6 +827,7 @@ function renderPortfolio(options = {}) {
     <td class="pf-col-qty"></td>
     <td class="pf-col-num pf-col-mktval">${_fp(totalMarketValue)}</td>
     <td class="pf-col-num pf-col-daypnl">${dailyPnlHtml()}</td>
+    <td class="pf-col-dps"></td>
     <td class="pf-col-num pf-col-dividend">${totalDividend > 0 ? _fp(totalDividend) : '-'}</td>
     <td class="pf-col-num pf-col-divyield">${totalDividend > 0 && totalMarketValue > 0 ? fmtPct(totalDividend / totalMarketValue * 100, false) : '-'}</td>
     <td class="pf-col-num pf-col-weight">${fmtPct(grandTotalMarketValue > 0 ? totalMarketValue / grandTotalMarketValue * 100 : 0)}</td>
@@ -938,11 +934,11 @@ function fmtTradingValueKrw(n) {
   return fmtKrw(n, 2);
 }
 
-function pfFmtPortfolioValue(value) {
+function pfFmtPortfolioValue(value, maxDecimals = 0) {
   const converted = pfFx(value);
   return PfStore.currency.unit === 'USD'
-    ? '$' + Number(converted).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-    : fmtNum(Math.round(converted));
+    ? '$' + Number(converted).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: Math.max(3, maxDecimals) })
+    : maxDecimals ? fmtNum(converted, { maxDecimals }) : fmtNum(Math.round(converted));
 }
 const _BENCHMARK_PRESETS = [
   {code: 'IDX_KOSPI', name: '코스피'},

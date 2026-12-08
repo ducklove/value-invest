@@ -1279,6 +1279,7 @@ CORE_COLUMN_MIGRATIONS: tuple[ColumnSpec, ...] = (
     ("user_portfolio", "target_price", "REAL"),
     ("user_portfolio", "target_price_disabled", "INTEGER NOT NULL DEFAULT 0"),
     ("user_portfolio", "target_price_formula", "TEXT"),
+    ("user_portfolio", "dividend_per_share_override", "REAL"),
     ("users", "is_admin", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "password_hash", "TEXT"),
     ("users", "password_updated_at", "TEXT"),

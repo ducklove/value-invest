@@ -35,6 +35,7 @@ class HoldingResponse(ExtensibleResponse):
     group_name: str | None = None
     benchmark_code: str | None = None
     trailing_dps: FiniteFloat | None = None
+    dividend_per_share_override: FiniteFloat | None = None
     tags: list[str] = Field(default_factory=list)
     quote: QuoteResponse | None = None
 

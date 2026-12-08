@@ -486,9 +486,9 @@ function updatePortfolioRowQuote(code, shouldFlash = true) {
   const rawReturn = avgPrice > 0 && price !== null ? ((price - avgPrice) / avgPrice * 100) : null;
   const returnPct = rawReturn !== null && qty < 0 ? -rawReturn : rawReturn;
   const tradingValue = (price !== null && q.trade_value !== undefined && q.trade_value !== null) ? Number(q.trade_value) : null;
-  const trailingDps = item.trailing_dps ?? null;
-  const dividendYield = (trailingDps !== null && price !== null && price > 0 && qty > 0)
-    ? (trailingDps / price * 100) : null;
+  const dividendPerShare = item.dividend_per_share_override ?? item.trailing_dps ?? null;
+  const dividendYield = (dividendPerShare !== null && price !== null && price > 0 && qty > 0)
+    ? (dividendPerShare / price * 100) : null;
   // _computeTargetPrice 호출 — renderPortfolio 경로와 동일 모양의 첫 인자
   // + PfStore.items (각 item 의 quote.price 로 조회). pfItem.quote 는
   // 이미 onQuote 에서 최신값으로 업데이트된 상태.

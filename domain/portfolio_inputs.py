@@ -12,7 +12,11 @@ Quantity = Annotated[float, Field(allow_inf_nan=False, ge=-1_000_000_000, le=1_0
 Price = Annotated[float, Field(allow_inf_nan=False, ge=0, le=1_000_000_000_000)]
 
 
-class HoldingInput(BaseModel):
+class _HoldingDividendInput(BaseModel):
+    dividend_per_share_override: Annotated[Price, Field(strict=True)] | None = None
+
+
+class HoldingInput(_HoldingDividendInput):
     quantity: Quantity
     avg_price: Price
     target_price: Price | None = None
@@ -50,7 +54,7 @@ class HoldingInput(BaseModel):
         return None if isinstance(value, str) and not value.strip() else value
 
 
-class HoldingMetadataInput(BaseModel):
+class HoldingMetadataInput(_HoldingDividendInput):
     """연동 여부와 무관하게 편집하는 종목 공통 설정. 잔고 필드는 거절한다."""
 
     model_config = {"extra": "forbid"}
