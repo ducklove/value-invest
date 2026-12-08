@@ -473,3 +473,31 @@ test('선물 롤오버 버튼은 NH 국내선물 연동 계좌에만 표시하�
     assert.deepEqual(opened, ['rollover', 'fut']);
   } finally {s.dom.window.close();}
 });
+
+test('보유종목 계좌 도구줄의 선물 롤오버 버튼은 NH 국내선물 계좌에서만 보이고 그 계좌로 연다', async () => {
+  const s = setup();
+  try {
+    const connection = product => ({account_no: '12345678901', environment: 'live', product, last_sync_at: null});
+    const fut = {account_id: 'fut', name: 'NH-선물', broker: 'namuh', connection: connection('krfuture')};
+    const stk = {account_id: 'stk', name: 'NH 주식', broker: 'namuh', connection: connection('stocks')};
+    const button = s.el('pfRolloverOpen');
+    const opened = [];
+    s.w.loadFeatureScripts = async group => { opened.push(group); };
+    s.w.pfOpenRollover = async row => { opened.push(row.account_id); };
+    s.w.PfAccounts.rows = [fut, stk];
+    s.w.pfRenderRolloverEntry(fut);
+    assert.equal(button.hidden, false);
+    assert.equal(button.textContent, '선물 롤오버');
+    button.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(opened, ['rollover', 'fut']);
+    s.w.pfRenderRolloverEntry(stk);
+    assert.equal(button.hidden, true);
+    s.w.pfRenderRolloverEntry(undefined);
+    assert.equal(button.hidden, false);
+    assert.equal(button.textContent, '선물 롤오버 · NH-선물');
+    s.w.PfAccounts.rows = [fut, {...fut, account_id: 'fut2', name: 'NH-선물2'}];
+    s.w.pfRenderRolloverEntry(undefined);
+    assert.equal(button.hidden, true);
+  } finally {s.dom.window.close();}
+});

@@ -4288,3 +4288,4 @@ body.pf-memo-col-visible:not(.pf-mobile-simple) .pf-memo-badge { display: none !
 .pf-rollover-record.is-needs_check .pf-rollover-badge,.pf-rollover-record.is-imbalanced .pf-rollover-badge,.pf-rollover-record.is-failed .pf-rollover-badge { color:var(--danger); }
 .pf-rollover-record.is-done .pf-rollover-badge { color:var(--success); }
 .pf-rollover-record.is-working .pf-rollover-badge,.pf-rollover-record.is-partial .pf-rollover-badge { color:var(--warning); }
+.pf-account-toolbar .pf-rollover-open { border-color:var(--primary); color:var(--primary); font-weight:600; }

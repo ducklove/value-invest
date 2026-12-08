@@ -11,7 +11,7 @@ NH 나무 OpenAPI의 **국내선물·옵션** 연결 계좌에서 보유한 개�
 | `services/brokers/futures_rollover.py` | 계획·호가·실행·이어하기·취소, 체결 추적과 응답 유실 정산 |
 | `repositories/futures_rollovers.py` | `futures_rollovers`·`futures_rollover_orders` 원장 |
 | `routes/broker_accounts.py` | `/api/portfolio/accounts/{id}/namuh/rollover[...]` |
-| `static/js/portfolio-rollover.js` | 계좌 카드의 "선물 롤오버" 창 (`rollover` 지연 그룹) |
+| `static/js/portfolio-rollover.js` | "선물 롤오버" 창 (`rollover` 지연 그룹). 보유종목의 계좌 도구줄(계좌 관리 옆)과 계좌 관리 카드에서 연다 |
 
 ## 주문 방식
 

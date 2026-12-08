@@ -3,6 +3,7 @@ const PfAccounts = { rows: [], loaded: false, busy: false, focusCode: null, nhAc
 const _pfAccountEl = id => document.getElementById(id);
 const pfBrokerDefinition = provider => PfAccounts.catalog?.find(item => item.id === provider);
 const pfBrokerName = provider => pfBrokerDefinition(provider)?.name || provider || '증권사';
+const pfCanRollover = row => row?.broker === 'namuh' && row.connection?.product === 'krfuture';
 
 async function pfLoadBrokerCatalog() {
   if (PfAccounts.catalog) return;
@@ -28,9 +29,26 @@ async function pfLoadAccounts(force = false) {
   const state = _pfAccountEl('pfAccountState');
   if (state) state.textContent = account?.broker ? `${pfBrokerName(account.broker)} 조회 연동 · ${account.connection?.last_sync_at ? '최근 동기화 ' + new Date(account.connection.last_sync_at).toLocaleString('ko-KR') : '첫 동기화 대기'}${account.connection?.sync_error ? ' · 동기화 확인 필요' : ''}` : account ? '이 계좌의 종목과 현금을 표시합니다.' : '모든 계좌의 동일 종목과 현금을 합산합니다.';
   if (state && account) state.textContent += ' NAV·기간 실적은 전체 계좌에서 확인하세요.';
+  pfRenderRolloverEntry(account);
   pfConnectNamuhQuotes();
   if (typeof pfCheckCashReviews === 'function') pfCheckCashReviews();
   return rows;
+}
+
+// 보유종목 화면의 진입점: 선택한 NH 국내선물 계좌, 또는 합산 화면에서 그런 계좌가 하나뿐일 때만 보인다.
+function pfRenderRolloverEntry(account) {
+  const button = _pfAccountEl('pfRolloverOpen');
+  if (!button) return;
+  const candidates = PfAccounts.rows.filter(pfCanRollover);
+  const target = account ? (pfCanRollover(account) ? account : null) : (candidates.length === 1 ? candidates[0] : null);
+  PfAccounts.rolloverAccountId = target?.account_id || null;
+  button.hidden = !target;
+  button.textContent = target && !account ? `선물 롤오버 · ${target.name}` : '선물 롤오버';
+}
+
+async function pfOpenRolloverFor(row, statusEl) {
+  try { await loadFeatureScripts('rollover'); await pfOpenRollover(row); }
+  catch (error) { if (statusEl) statusEl.textContent = error.message; else alert(error.message); }
 }
 
 function pfBrokerSnapshotHtml(snapshot) {
@@ -112,7 +130,7 @@ function pfRenderAccounts() {
       ${row.connection?.activity_error ? `<div class="pf-account-notice"><strong>수입·입출금 내역 가져오기 보류</strong><p>${escapeHtml(row.connection.activity_error)}</p><p>잔고 갱신과는 별도로 재시도합니다.</p></div>` : ''}
       <div class="pf-account-actions"><button type="button" data-account-action="view">이 계좌 보기</button><button type="button" data-account-action="rename">이름 수정</button>
       ${row.broker ? '<button type="button" data-account-action="sync">잔고 동기화</button><button type="button" data-account-action="disconnect">연결 해제</button>' : '<button type="button" data-account-action="connect">증권사 계좌 연동</button>'}
-      ${row.broker === 'namuh' && row.connection?.product === 'krfuture' ? '<button type="button" data-account-action="rollover">선물 롤오버</button>' : ''}
+      ${pfCanRollover(row) ? '<button type="button" data-account-action="rollover">선물 롤오버</button>' : ''}
       <button type="button" data-account-action="activity">수입·입출금 내역</button>
       <button type="button" data-account-action="delete" ${row.holdings_count || row.broker || row.account_id.startsWith('default-') ? 'disabled' : ''}>계좌 삭제</button></div>
       ${row.broker ? '<small>종목과 현금은 증권사 잔고로 갱신됩니다. 연결 해제 시 현재 잔고를 수동 계좌로 보존합니다.</small>' : ''}
@@ -144,11 +162,7 @@ async function pfAccountAction(event) {
   if (action === 'view') { _pfAccountEl('pfAccountsDialog').close(); await pfSelectAccount(aid); return; }
   if (action === 'connect') { pfOpenNhConnection(row); return; }
   if (action === 'activity') { await pfOpenAccountActivity(row); return; }
-  if (action === 'rollover') {
-    try { await loadFeatureScripts('rollover'); await pfOpenRollover(row); }
-    catch (error) { _pfAccountEl('pfAccountsStatus').textContent = error.message; }
-    return;
-  }
+  if (action === 'rollover') { await pfOpenRolloverFor(row, _pfAccountEl('pfAccountsStatus')); return; }
   let options = { method: 'DELETE' }, path = `/api/portfolio/accounts/${encodeURIComponent(aid)}`;
   if (action === 'rename') {
     const name = prompt('계좌 이름', row.name);
@@ -399,6 +413,10 @@ function pfConnectNamuhQuotes() {
 document.addEventListener('DOMContentLoaded', () => {
   _pfAccountEl('pfAccountSelect')?.addEventListener('change', event => pfSelectAccount(event.target.value));
   _pfAccountEl('pfAccountsOpen')?.addEventListener('click', () => pfOpenAccountManager());
+  _pfAccountEl('pfRolloverOpen')?.addEventListener('click', () => {
+    const row = PfAccounts.rows.find(account => account.account_id === PfAccounts.rolloverAccountId);
+    if (row) pfOpenRolloverFor(row);
+  });
   _pfAccountEl('pfAccountsClose')?.addEventListener('click', () => _pfAccountEl('pfAccountsDialog').close());
   _pfAccountEl('pfAccountForm')?.addEventListener('submit', pfCreateAccount);
   _pfAccountEl('pfAccountsList')?.addEventListener('click', pfAccountAction);

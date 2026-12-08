@@ -1,4 +1,4 @@
-// NH 주식선물 롤오버 창 (지연 로드 그룹 'rollover', 계좌 관리의 NH 국내선물 계좌 카드에서 연다).
+// NH 주식선물 롤오버 창 (지연 로드 그룹 'rollover'). 보유종목 계좌 도구줄과 계좌 관리의 NH 국내선물 카드에서 연다.
 // 주문은 '실제 주문 전송'을 누른 경우에만 한 번 보낸다. 실패해도 자동으로 다시 보내지 않는다.
 // 화면 가격은 제안값이며 서버가 잔고·호가·가격 범위를 다시 확인한다(services/brokers/futures_rollover.py).
 // 전역 의존(utils.js): apiFetchJson, escapeHtml.

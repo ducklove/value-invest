@@ -341,6 +341,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
     <div class="pf-account-toolbar">
       <label for="pfAccountSelect">계좌</label><select id="pfAccountSelect"><option value="">전체 계좌 · 합산</option></select>
       <button type="button" id="pfAccountsOpen">계좌 관리</button>
+      <button type="button" id="pfRolloverOpen" class="pf-rollover-open" hidden>선물 롤오버</button>
       <span id="pfAccountState">모든 계좌의 잔고를 합산합니다.</span>
     </div>
     <div class="pf-realtime-status" aria-label="실시간 시세 연결 상태">
