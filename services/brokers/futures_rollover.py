@@ -212,10 +212,30 @@ async def _history(user: str, link: dict, order_date: str, order_no: int | None 
     return [row for page in pages for row in record_block(page, "Output_0")]
 
 
-def _fill_state(rows: list[dict], order_no: int) -> dict | None:
+def _spread_fills(rows: list[dict]) -> tuple[int, float | None, bool]:
+    """스프레드 체결은 다리마다 한 행씩, 같은 종목코드·같은 수량으로 근월 → 원월 순서로 연달아 기록된다.
+
+    운영 3654(SP 2612-2701 매도 1계약 −600): 10:19:13.379 91,800(근월) · .380 91,200(원월).
+    체결 시각순으로 두 행씩 묶어 원월 − 근월을 체결 스프레드로 본다. 짝이 맞지 않으면 아직 반영 중이므로
+    (체결 수량 하한, None, True)를 돌려주고 호출자는 확정하지 않는다.
+    """
+    fills = [row for row in rows if (_int(row.get("frs_cns_qty")) or 0) > 0]
+    fills.sort(key=lambda row: _int(row.get("cns_pcs_hur")) or 0)
+    total = sum(_int(row.get("frs_cns_qty")) for row in fills)
+    pairs = list(zip(fills[::2], fills[1::2]))
+    if len(fills) % 2 or any(_int(near.get("frs_cns_qty")) != _int(far.get("frs_cns_qty")) for near, far in pairs):
+        return total // 2, None, True
+    filled = sum(_int(near.get("frs_cns_qty")) for near, _ in pairs)
+    amount = sum(_int(near.get("frs_cns_qty")) * (float(far.get("fno_cns_pr") or 0) - float(near.get("fno_cns_pr") or 0))
+                 for near, far in pairs)
+    return filled, (amount / filled if filled else None), False
+
+
+def _fill_state(rows: list[dict], order_no: int, *, spread: bool = False) -> dict | None:
     """주문과 정정·취소로 이어진 후속 주문의 체결 행을 합산한다. 주문 행이 없으면 None(아직 반영 전).
 
     정정된 원주문은 잔량 0으로 남고 후속 주문이 잔량·체결을 이어받는다(운영 2304→2342→2368).
+    스프레드 주문은 체결 1건이 다리별 두 행이므로 _spread_fills로 묶는다.
     """
     family, grown = {order_no}, True
     while grown:
@@ -230,17 +250,19 @@ def _fill_state(rows: list[dict], order_no: int) -> dict | None:
         number_ = _int(row.get("fno_orr_no"))
         if number_ in family:
             members.setdefault(number_, []).append(row)
-    filled, amount = 0, 0.0
-    for row in (row for group in members.values() for row in group):
-        qty = _int(row.get("frs_cns_qty")) or 0
-        filled += qty
-        amount += qty * float(row.get("fno_cns_pr") or 0)
+    family_rows = [row for group in members.values() for row in group]
+    if spread:
+        filled, fill_price, incomplete = _spread_fills(family_rows)
+    else:
+        filled = sum(_int(row.get("frs_cns_qty")) or 0 for row in family_rows)
+        amount = sum((_int(row.get("frs_cns_qty")) or 0) * float(row.get("fno_cns_pr") or 0) for row in family_rows)
+        fill_price, incomplete = (amount / filled if filled else None), False
     open_by_member = {member: min((_int(row.get("ny_cns_qty")) or 0) for row in group) for member, group in members.items()}
     rejection = next((str(row.get("orr_rjt_rsn_cd_nm") or "").strip() or "거절" for row in own
                       if str(row.get("fno_rjt_rsn_cd") or "").strip() not in {"", "0", "0000"}), None)
     # 취소·정정은 잔량이 남은 마지막 주문번호로 보내야 한다.
     active = max((member for member, remaining in open_by_member.items() if remaining > 0), default=None)
-    return {"filled": filled, "fill_price": amount / filled if filled else None, "remaining": sum(open_by_member.values()),
+    return {"filled": filled, "fill_price": fill_price, "remaining": sum(open_by_member.values()), "incomplete": incomplete,
             "rejection": rejection, "has_child": len(family) > 1, "active_order_no": active}
 
 
@@ -253,12 +275,13 @@ async def _track(user: str, link: dict, order: dict, *, polls: int) -> dict:
             # 주문은 이미 접수됐다. 조회 실패로 요청 전체를 실패시키지 않고 확인 필요로 남긴다.
             logger.warning("NH 롤오버 체결 조회 실패: order=%s", order["order_id"])
             break
-        state = _fill_state(rows, order_no)
+        state = _fill_state(rows, order_no, spread=order["leg"] == "spread")
         if state is None:
             continue
         # IOC 잔량은 거래소가 즉시 취소한다. 잔량 표시가 늦어도 세 번째 조회부터는 확정으로 본다.
-        terminal = (state["remaining"] == 0 or bool(state["rejection"])
-                    or (order["condition"] == "ioc" and (state["has_child"] or attempt >= 2)))
+        # 스프레드 다리 행의 짝이 맞지 않으면 반영 중이므로 확정하지 않는다.
+        terminal = not state["incomplete"] and (state["remaining"] == 0 or bool(state["rejection"])
+                                                or (order["condition"] == "ioc" and (state["has_child"] or attempt >= 2)))
         fields = {"filled_qty": state["filled"], "fill_price": state["fill_price"], "state": "final" if terminal else "pending"}
         if state["rejection"] and not state["filled"]:
             fields.update(state="rejected", message=f"거래소 거절: {state['rejection']}")

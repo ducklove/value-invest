@@ -78,6 +78,7 @@ class FakeNH:
         self.history, self.orders, self.plan = [], [], []
         self.next_no = 2400
         self.history_calls = 0
+        self.clock = 101913000
 
     async def pages(self, user, cid, path, body, environment="live", *, until=None):
         if path == futures_rollover.BALANCE:
@@ -102,9 +103,21 @@ class FakeNH:
                   "orr_pr": float(body.get("orr_pr", 0)), "ny_cns_qty": remaining, "fno_rjt_rsn_cd": "0000",
                   "orr_rjt_rsn_cd_nm": "정상"}
         if not fills:
-            self.history.append({**common, "frs_cns_qty": 0, "fno_cns_pr": 0.0})
+            self.history.append({**common, "frs_cns_qty": 0, "fno_cns_pr": 0.0, "cns_pcs_hur": ""})
         for qty, price in fills:
-            self.history.append({**common, "frs_cns_qty": qty, "fno_cns_pr": float(price)})
+            if body["iem_cd"].endswith("S"):
+                # 운영처럼 스프레드 체결 1건은 근월 → 원월 다리 행 두 개다. 응답은 시각 역순이다.
+                legs = [(self.SPREAD_NEAR, self.tick()), (self.SPREAD_NEAR + price, self.tick())]
+            else:
+                legs = [(price, self.tick())]
+            for leg_price, at in legs:
+                self.history.insert(0, {**common, "frs_cns_qty": qty, "fno_cns_pr": float(leg_price), "cns_pcs_hur": at})
+
+    SPREAD_NEAR = 92000
+
+    def tick(self):
+        self.clock += 1
+        return str(self.clock)
 
     async def submit(self, user, cid, environment, path, body):
         self.orders.append((path, dict(body)))
@@ -190,6 +203,26 @@ def test_summarize_states():
     assert rules.summarize(spread, [order("spread", 10, 4)])["status"] == "partial"
     assert rules.summarize(spread, [order("spread", 10, 4, state="pending", condition="day")])["working_qty"] == 6
     assert rules.summarize(spread, [order("spread", 10, 4, state="pending", condition="day", cancel="9")])["status"] == "needs_check"
+
+
+def test_spread_fill_rows_are_paired_by_leg():
+    # 운영 3654: SP 2612-2701 매도 1계약 −600 IOC. 다리별 두 행이 시각 역순으로 온다.
+    common = {"fno_orr_no": 3654, "fno_org_orr_no": 0, "iem_cd": "KDC96C71S", "orr_qty": 1, "orr_pr": -600.0,
+              "ny_cns_qty": 0, "fno_rjt_rsn_cd": "0000", "frs_cns_qty": 1}
+    rows = [{**common, "fno_cns_pr": 91200.0, "cns_pcs_hur": "101913380"},
+            {**common, "fno_cns_pr": 91800.0, "cns_pcs_hur": "101913379"}]
+    state = futures_rollover._fill_state(rows, 3654, spread=True)
+    assert (state["filled"], state["fill_price"], state["incomplete"]) == (1, -600.0, False)
+    # 같은 행을 일반 선물처럼 더하면 2계약 @91,500이 된다(수정 전 오류).
+    assert futures_rollover._fill_state(rows, 3654)["filled"] == 2
+    # 다리 한쪽만 반영된 순간에는 확정하지 않는다.
+    partial = futures_rollover._fill_state(rows[:1], 3654, spread=True)
+    assert (partial["filled"], partial["fill_price"], partial["incomplete"]) == (0, None, True)
+    # 여러 번 체결되면 체결별 스프레드를 수량 가중 평균한다.
+    more = rows + [{**common, "frs_cns_qty": 2, "fno_cns_pr": 91700.0, "cns_pcs_hur": "101920001"},
+                   {**common, "frs_cns_qty": 2, "fno_cns_pr": 91300.0, "cns_pcs_hur": "101920002"}]
+    state = futures_rollover._fill_state(more, 3654, spread=True)
+    assert (state["filled"], state["fill_price"]) == (3, (-600 + 2 * -400) / 3)
 
 
 class FuturesRolloverTests(TempDbMixin):
