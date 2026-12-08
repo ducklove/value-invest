@@ -4260,3 +4260,31 @@ body.pf-memo-col-visible:not(.pf-mobile-simple) .pf-memo-badge { display: none !
   #pfPerformanceTab .pf-ghost-effect { font-size: 16px; }
   #pfPerformanceTab .pf-ghost-postsale-table th[scope="row"] { position: sticky; left: 0; background: var(--surface); z-index: 1; }
 }
+
+/* NH 주식선물 롤오버 창 (portfolio-rollover.js). 실계좌 표시와 전송 버튼은 위험 색으로 구분한다. */
+.pf-rollover-dialog { width:min(760px, calc(100vw - 24px)); }
+.pf-rollover-warning { margin:12px 0; padding:10px 12px; border-radius:8px; background:var(--warning-tint); color:var(--text); font-size:13px; line-height:1.6; }
+.pf-rollover-status:not(:empty) { font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.pf-rollover-env { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; background:var(--surface-muted); color:var(--text); }
+.pf-rollover-env.is-live { background:var(--danger-tint); color:var(--danger); }
+.pf-rollover-dialog table { font-size:13px; font-variant-numeric:tabular-nums; }
+.pf-rollover-dialog table small { color:var(--text-secondary); }
+.pf-rollover-dialog button { min-height:40px; padding:8px 12px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }
+.pf-rollover-dialog button[aria-pressed="true"] { border-color:var(--primary); color:var(--primary); font-weight:700; }
+.pf-rollover-dialog .pf-trade-header button { border:0; background:transparent; font-size:24px; }
+.pf-rollover-form h3,.pf-rollover-history h3 { margin:18px 0 0; font-size:15px; }
+.pf-rollover-dialog .pf-trade-fields label[hidden] { display:none; }
+.pf-rollover-dialog .pf-add-modes label:has(input:disabled) { opacity:.5; cursor:default; }
+.pf-rollover-actions { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:12px 0; }
+.pf-rollover-actions label { display:flex; flex-direction:column; gap:4px; font-size:12px; }
+.pf-rollover-actions input { width:140px; min-height:40px; padding:8px; box-sizing:border-box; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; }
+.pf-rollover-dialog #pfRolloverReview { background:var(--primary); border-color:var(--primary); color:#fff; }
+.pf-rollover-dialog .pf-rollover-submit { background:var(--danger); border-color:var(--danger); color:#fff; font-weight:700; }
+.pf-rollover-lines { margin:8px 0; padding-left:20px; font-size:13px; line-height:1.7; }
+.pf-rollover-record { padding:12px 0; border-top:1px solid var(--border); font-size:13px; overflow-wrap:anywhere; }
+.pf-rollover-record p { margin:4px 0; }
+.pf-rollover-record ul { margin:6px 0; padding-left:18px; color:var(--text-secondary); line-height:1.6; }
+.pf-rollover-badge { font-weight:700; }
+.pf-rollover-record.is-needs_check .pf-rollover-badge,.pf-rollover-record.is-imbalanced .pf-rollover-badge,.pf-rollover-record.is-failed .pf-rollover-badge { color:var(--danger); }
+.pf-rollover-record.is-done .pf-rollover-badge { color:var(--success); }
+.pf-rollover-record.is-working .pf-rollover-badge,.pf-rollover-record.is-partial .pf-rollover-badge { color:var(--warning); }

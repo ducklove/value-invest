@@ -100,7 +100,7 @@ async function pfOpenAccountManager(code = null) {
 
 function pfRenderAccounts() {
   const item = PfStore.items.find(row => row.stock_code === PfAccounts.focusCode);
-  _pfAccountEl('pfAccountsHelp').textContent = item ? `${item.stock_name} · 계좌를 선택하면 해당 계좌의 잔고를 관리할 수 있습니다.` : '계좌별로 잔고를 등록하고, 전체 계좌 보기에서 합산합니다. 증권사 연동은 조회 전용입니다.';
+  _pfAccountEl('pfAccountsHelp').textContent = item ? `${item.stock_name} · 계좌를 선택하면 해당 계좌의 잔고를 관리할 수 있습니다.` : '계좌별로 잔고를 등록하고, 전체 계좌 보기에서 합산합니다. 증권사 연동은 잔고 조회용이며, 주문은 NH 선물 롤오버 창에서 확인한 경우에만 보냅니다.';
   _pfAccountEl('pfAccountsList').innerHTML = PfAccounts.rows.map(row => {
     const position = item?.account_positions?.find(p => p.account_id === row.account_id);
     const detail = position ? `${Number(position.quantity).toLocaleString('ko-KR')}주 · 평균 ${Number(position.avg_price).toLocaleString('ko-KR')} ${position.avg_price_currency}` : `잔고 ${row.holdings_count || 0}개`;
@@ -112,6 +112,7 @@ function pfRenderAccounts() {
       ${row.connection?.activity_error ? `<div class="pf-account-notice"><strong>수입·입출금 내역 가져오기 보류</strong><p>${escapeHtml(row.connection.activity_error)}</p><p>잔고 갱신과는 별도로 재시도합니다.</p></div>` : ''}
       <div class="pf-account-actions"><button type="button" data-account-action="view">이 계좌 보기</button><button type="button" data-account-action="rename">이름 수정</button>
       ${row.broker ? '<button type="button" data-account-action="sync">잔고 동기화</button><button type="button" data-account-action="disconnect">연결 해제</button>' : '<button type="button" data-account-action="connect">증권사 계좌 연동</button>'}
+      ${row.broker === 'namuh' && row.connection?.product === 'krfuture' ? '<button type="button" data-account-action="rollover">선물 롤오버</button>' : ''}
       <button type="button" data-account-action="activity">수입·입출금 내역</button>
       <button type="button" data-account-action="delete" ${row.holdings_count || row.broker || row.account_id.startsWith('default-') ? 'disabled' : ''}>계좌 삭제</button></div>
       ${row.broker ? '<small>종목과 현금은 증권사 잔고로 갱신됩니다. 연결 해제 시 현재 잔고를 수동 계좌로 보존합니다.</small>' : ''}
@@ -143,6 +144,11 @@ async function pfAccountAction(event) {
   if (action === 'view') { _pfAccountEl('pfAccountsDialog').close(); await pfSelectAccount(aid); return; }
   if (action === 'connect') { pfOpenNhConnection(row); return; }
   if (action === 'activity') { await pfOpenAccountActivity(row); return; }
+  if (action === 'rollover') {
+    try { await loadFeatureScripts('rollover'); await pfOpenRollover(row); }
+    catch (error) { _pfAccountEl('pfAccountsStatus').textContent = error.message; }
+    return;
+  }
   let options = { method: 'DELETE' }, path = `/api/portfolio/accounts/${encodeURIComponent(aid)}`;
   if (action === 'rename') {
     const name = prompt('계좌 이름', row.name);

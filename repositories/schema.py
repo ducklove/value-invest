@@ -995,6 +995,49 @@ CREATE TABLE IF NOT EXISTS broker_realized_pnl_state (
     PRIMARY KEY (account_id, year, market)
 );
 
+-- NH 주식선물 롤오버 주문 원장(services/brokers/futures_rollover.py). 전송 전에 기록하고
+-- 응답을 모르는 주문은 unknown으로 남긴다. 같은 주문을 자동 재전송하지 않는다.
+CREATE TABLE IF NOT EXISTS futures_rollovers (
+    rollover_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    environment TEXT NOT NULL CHECK (environment IN ('live', 'mock')),
+    mode TEXT NOT NULL CHECK (mode IN ('spread', 'legs')),
+    position_side TEXT NOT NULL CHECK (position_side IN ('long', 'short')),
+    underlying_code TEXT NOT NULL,
+    underlying_name TEXT NOT NULL,
+    near_code TEXT NOT NULL,
+    far_code TEXT NOT NULL,
+    near_month TEXT NOT NULL,
+    far_month TEXT NOT NULL,
+    multiplier REAL NOT NULL,
+    requested_qty INTEGER NOT NULL CHECK (requested_qty > 0),
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_futures_rollovers_account ON futures_rollovers(google_sub, account_id, rollover_id);
+CREATE TABLE IF NOT EXISTS futures_rollover_orders (
+    order_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rollover_id INTEGER NOT NULL REFERENCES futures_rollovers(rollover_id) ON DELETE CASCADE,
+    leg TEXT NOT NULL CHECK (leg IN ('spread', 'close', 'open')),
+    contract TEXT NOT NULL,
+    side TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    price REAL NOT NULL,
+    condition TEXT NOT NULL CHECK (condition IN ('ioc', 'day')),
+    order_date TEXT NOT NULL,
+    broker_order_no TEXT,
+    cancel_order_no TEXT,
+    state TEXT NOT NULL CHECK (state IN ('sending', 'pending', 'final', 'rejected', 'unknown')),
+    filled_qty INTEGER NOT NULL DEFAULT 0,
+    fill_price REAL,
+    message TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_futures_rollover_orders_parent ON futures_rollover_orders(rollover_id);
+
 CREATE TABLE IF NOT EXISTS household_assets (
     asset_id TEXT PRIMARY KEY,
     google_sub TEXT NOT NULL,

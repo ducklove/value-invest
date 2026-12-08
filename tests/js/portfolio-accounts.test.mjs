@@ -453,3 +453,23 @@ test('국내선물은 음수 주식 환산 수량·조정 예수금·만기로 �
     assert.equal(s.el('pfNhSave').disabled,false);
   } finally {s.dom.window.close();}
 });
+
+test('선물 롤오버 버튼은 NH 국내선물 연동 계좌에만 표시하고 지연 로드 후 연다', async () => {
+  const s = setup();
+  try {
+    const connection = product => ({account_no: '12345678901', environment: 'live', product, last_sync_at: null});
+    s.w.PfAccounts.rows = [
+      {account_id: 'fut', name: 'NH 선물', broker: 'namuh', connection: connection('krfuture')},
+      {account_id: 'stk', name: 'NH 주식', broker: 'namuh', connection: connection('stocks')},
+      {account_id: 'kis', name: 'KIS', broker: 'kis', connection: connection('krfuture')},
+    ];
+    s.w.pfRenderAccounts();
+    const buttons = [...s.el('pfAccountsList').querySelectorAll('[data-account-action="rollover"]')];
+    assert.deepEqual(buttons.map(button => button.closest('[data-account]').dataset.account), ['fut']);
+    const opened = [];
+    s.w.loadFeatureScripts = async group => { opened.push(group); };
+    s.w.pfOpenRollover = async row => { opened.push(row.account_id); };
+    await s.w.pfAccountAction({target: buttons[0]});
+    assert.deepEqual(opened, ['rollover', 'fut']);
+  } finally {s.dom.window.close();}
+});

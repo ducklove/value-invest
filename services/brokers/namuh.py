@@ -1,4 +1,7 @@
-"""NH 공식 REST 조회 전용 어댑터. 경로 허용 목록에 주문 API는 없다."""
+"""NH 공식 REST 조회 어댑터. 경로 허용 목록에 주문 API는 없다.
+
+선물 롤오버 주문은 services/brokers/namuh_orders.py가 별도 허용 목록으로 보낸다.
+"""
 
 import asyncio
 import logging
@@ -26,6 +29,8 @@ READ_PATHS = frozenset({"/n2/acctinfo", "/common/inquiry/v1/totalTransaction", "
                         "/gbstock/inquiry/v1/margin", "/krstock/quote/v1/currentPrice", "/krfuture/quote/v1/day",
                         "/krgold/inquiry/v1/goldDepositAndBalance", "/krfuture/inquiry/v1/balance",
                         "/krfuture/inquiry/v1/nightBalance", "/krfuture/inquiry/v1/margin",
+                        # 선물 롤오버 주문의 체결·잔량 확인(services/brokers/futures_rollover.py).
+                        "/krfuture/inquiry/v1/orderExecutionHistory",
                         "/gbfuture/inquiry/v1/deposit", "/gbfuture/inquiry/v1/margin"})
 _locks: dict[str, asyncio.Lock] = {}
 _last_call: dict[str, float] = {}
@@ -124,7 +129,8 @@ def continuation(data: dict, headers) -> str | None:
     return str(key).strip() if key else None
 
 
-async def pages(user: str, cid: str, path: str, body: dict, environment="live") -> list[dict]:
+async def pages(user: str, cid: str, path: str, body: dict, environment="live", *, until=None) -> list[dict]:
+    """모든 연속조회 페이지. until(page)가 참이면 남은 페이지를 받지 않고 멈춘다."""
     if path not in READ_PATHS or environment not in {"live", "mock"}:
         raise BrokerError("허용되지 않은 나무 조회입니다.")
     access = await token(user, cid)
@@ -178,6 +184,8 @@ async def pages(user: str, cid: str, path: str, body: dict, environment="live") 
         if any(word in message for word in ("오류", "실패", "불가", "잘못", "초과", "유효하지", "권한", "ERROR")):
             raise BrokerError("나무에서 조회를 처리하지 못했습니다. 계좌와 이용 권한을 확인해 주세요.")
         results.append(data)
+        if until is not None and until(data):
+            return results
         cts = continuation(data, response.headers)
         cts_flag = str(response.headers.get("cts_flag", "")).strip().upper()
         if not cts:

@@ -26,7 +26,7 @@ from repositories import (
 from repositories.broker_secrets import BrokerError
 from repositories.db import get_db, transaction
 from services import dividend_calendar as cal
-from services.brokers import activity, namuh, sync
+from services.brokers import activity, namuh, namuh_orders, sync
 
 ACCOUNT = "12345678901"
 TOTAL = "/common/inquiry/v1/totalTransaction"
@@ -332,7 +332,8 @@ class NHDividendTests(TempDbMixin):
 
     def test_read_paths_include_only_read_inquiries(self):
         self.assertIn(activity.GB_DAILY, namuh.READ_PATHS)
-        self.assertFalse(any("order" in path.lower() for path in namuh.READ_PATHS))
+        self.assertFalse(any("/order/" in path for path in namuh.READ_PATHS))
+        self.assertFalse(namuh.READ_PATHS & namuh_orders.ORDER_PATHS)
 
     # ---- 미확인 --------------------------------------------------------------
     async def receipt(self, **values):

@@ -30,7 +30,7 @@ class BrokerDefinition:
 
 
 BROKERS = {
-    "namuh": BrokerDefinition("namuh", "NH", "나무 OpenAPI 앱키로 연결 가능한 계좌를 확인합니다. 키는 서버에 암호화해 저장하며 주문은 실행하지 않습니다.", (
+    "namuh": BrokerDefinition("namuh", "NH", "나무 OpenAPI 앱키로 연결 가능한 계좌를 확인합니다. 키는 서버에 암호화해 저장합니다. 주문은 국내선물 계좌의 선물 롤오버 창에서 직접 확인한 경우에만 보냅니다.", (
         Product("stocks", "주식·ETF", "국내 비상장·상장폐지 종목은 제외합니다. 원화는 D+2 예수금, 외화는 통화별 결제 후 예수금을 항상 가져옵니다.", True, True),
         Product("gold", "금현물", "금현물 전용 잔고를 조회합니다. 금은 g 단위, 원화 현금은 D+2 예수금 기준입니다."),
         Product("krfuture", "국내선물·옵션", "주식선물 수량은 계약 수×거래단위로 환산하고 매도는 음수로 표시합니다. 예수금을 조정해 계좌 평가액을 맞추며 메모에 만기일을 기록합니다."),

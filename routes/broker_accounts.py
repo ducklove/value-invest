@@ -7,12 +7,12 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from core.deps import require_user_id as user_id
 from repositories import account_holdings, broker_activity, broker_cash_reviews, brokers
 from repositories.broker_secrets import BrokerError, decrypt, encrypt
-from services.brokers import realtime
+from services.brokers import futures_rollover, realtime
 from services.brokers.registry import catalog, get_adapter
 from services.brokers.sync import fetch_snapshot, sync_account
 
@@ -122,6 +122,64 @@ async def activity_sync(account_id: str, request: Request, start: date, end: dat
 @router.patch("/api/portfolio/accounts/{account_id}/activity/{transaction_id}")
 async def activity_note(account_id: str, transaction_id: int, request: Request, payload: ActivityNote):
     return await broker_activity.annotate(await user_id(request), account_id, transaction_id, **payload.model_dump())
+
+
+FuturesCode = Annotated[str, Field(pattern=r"^K[0-9A-Z]{8}$")]
+OrderPrice = Annotated[float, Field(ge=-1e9, le=1e9, allow_inf_nan=False)]
+
+
+class RolloverRequest(BaseModel):
+    """사용자가 확인한 롤오버 주문. 환경은 화면에 표시한 값을 그대로 보내 연결 계좌와 대조한다."""
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["spread", "legs"]
+    near_code: FuturesCode
+    far_code: FuturesCode
+    side: Literal["long", "short"]
+    quantity: Annotated[int, Field(ge=1, le=10000, strict=True)]
+    environment: Literal["live", "mock"]
+    condition: Literal["ioc", "day"] = "ioc"
+    spread_price: OrderPrice | None = None
+    close_price: Annotated[float, Field(gt=0, le=1e9, allow_inf_nan=False)] | None = None
+    open_price: Annotated[float, Field(gt=0, le=1e9, allow_inf_nan=False)] | None = None
+
+    @model_validator(mode="after")
+    def prices(self):
+        if self.mode == "spread" and self.spread_price is None:
+            raise ValueError("스프레드 주문가격을 입력해 주세요.")
+        if self.mode == "legs" and (self.close_price is None or self.open_price is None or self.condition != "ioc"):
+            raise ValueError("개별 주문은 근월물·원월물 가격을 모두 입력하고 IOC로만 주문합니다.")
+        return self
+
+
+class RolloverContinue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    open_price: Annotated[float, Field(gt=0, le=1e9, allow_inf_nan=False)] | None = None
+
+
+@router.get("/api/portfolio/accounts/{account_id}/namuh/rollover")
+async def rollover_plan(account_id: str, request: Request):
+    return await futures_rollover.plan(await user_id(request), account_id)
+
+
+@router.get("/api/portfolio/accounts/{account_id}/namuh/rollover/quotes")
+async def rollover_quotes(account_id: str, request: Request, near: Annotated[str, Query(pattern=r"^K[0-9A-Z]{8}$")],
+                          far: Annotated[str, Query(pattern=r"^K[0-9A-Z]{8}$")], side: Literal["long", "short"]):
+    return await futures_rollover.quotes(await user_id(request), account_id, near, far, side)
+
+
+@router.post("/api/portfolio/accounts/{account_id}/namuh/rollover")
+async def rollover_execute(account_id: str, request: Request, payload: RolloverRequest):
+    return await futures_rollover.execute(await user_id(request), account_id, payload.model_dump())
+
+
+@router.post("/api/portfolio/accounts/{account_id}/namuh/rollover/{rollover_id}/continue")
+async def rollover_continue(account_id: str, rollover_id: int, request: Request, payload: RolloverContinue):
+    return await futures_rollover.continue_rollover(await user_id(request), account_id, rollover_id, payload.open_price)
+
+
+@router.post("/api/portfolio/accounts/{account_id}/namuh/rollover/{rollover_id}/cancel")
+async def rollover_cancel(account_id: str, rollover_id: int, request: Request):
+    return await futures_rollover.cancel_working(await user_id(request), account_id, rollover_id)
 
 
 @router.post("/api/portfolio/accounts/{account_id}/{provider}/preview")

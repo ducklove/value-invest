@@ -17,7 +17,7 @@ from repositories import realized_pnl as ledger
 from repositories.broker_secrets import BrokerError
 from repositories.db import get_db, transaction
 from routes import investment_insights as insights_route
-from services.brokers import namuh, realized_pnl
+from services.brokers import namuh, namuh_orders, realized_pnl
 from services.portfolio import action_board
 from services.portfolio import realized_tax as service
 
@@ -130,7 +130,8 @@ class CollectionBase(TempDbMixin):
 class RealizedCollectionTests(CollectionBase):
     async def test_requests_follow_spec_and_only_use_read_paths(self):
         await self.collect()
-        self.assertFalse(any("order" in path.lower() for path in namuh.READ_PATHS))
+        self.assertFalse(any("/order/" in path for path in namuh.READ_PATHS))
+        self.assertFalse(namuh.READ_PATHS & namuh_orders.ORDER_PATHS)
         for path in (realized_pnl.GB_PERIOD, realized_pnl.GB_DETAIL, realized_pnl.KR_TRADING, realized_pnl.KR_DAILY):
             self.assertIn(path, namuh.READ_PATHS)
         periods = [body for path, body in self.nh.calls if path == realized_pnl.GB_PERIOD and body["sta_orr_dt"] == "20260101"]
