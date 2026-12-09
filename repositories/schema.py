@@ -1070,7 +1070,9 @@ CREATE TABLE IF NOT EXISTS broker_orders (
     quantity INTEGER NOT NULL CHECK (quantity > 0),
     price REAL,
     order_date TEXT NOT NULL,
+    venue TEXT NOT NULL DEFAULT 'KRX',
     broker_order_no TEXT,
+    child_order_nos TEXT,
     state TEXT NOT NULL CHECK (state IN ('sending', 'accepted', 'rejected', 'unknown', 'cancelled')),
     message TEXT,
     created_at TEXT NOT NULL,
@@ -1290,6 +1292,9 @@ CREATE INDEX IF NOT EXISTS idx_distributions_user_date ON portfolio_distribution
 # the list here makes init_db's migration surface explicit while the larger
 # table-creation script is still being split out of cache.py.
 CORE_COLUMN_MIGRATIONS: tuple[ColumnSpec, ...] = (
+    # 국내주식 주문 시장(SOR·KRX·NXT)과 SOR 자주문번호(KRX·NXT, 쉼표 구분). 이전 주문은 모두 KRX였다.
+    ("broker_orders", "venue", "TEXT NOT NULL DEFAULT 'KRX'"),
+    ("broker_orders", "child_order_nos", "TEXT"),
     ("broker_cash_reviews", "source_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("broker_cash_review_state", "trade_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("broker_cash_reviews", "trade_amount", "REAL"),

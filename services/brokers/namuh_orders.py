@@ -28,6 +28,10 @@ STOCK_CANCEL = "/krstock/order/v1/cancel"
 ORDER_PATHS = frozenset({ORDER, CANCEL, STOCK_BUY, STOCK_SELL, STOCK_CANCEL})
 # 접수 판정에 쓰는 응답 주문번호 필드. 국내주식은 정정·취소에 쓰는 시장주문번호다.
 NUMBER_FIELD = {STOCK_BUY: "mkt_orr_no", STOCK_SELL: "mkt_orr_no", STOCK_CANCEL: "mkt_orr_no"}
+# SOR 주문이 KRX(1)·NXT(2)로 나간 자주문번호. 체결 통보가 어느 번호로 올지 몰라 함께 보관한다.
+CHILD_FIELDS = {STOCK_BUY: ("anw_cld_mkt_orr_no1", "anw_cld_mkt_orr_no2"),
+                STOCK_SELL: ("anw_cld_mkt_orr_no1", "anw_cld_mkt_orr_no2"),
+                STOCK_CANCEL: ("can_cld_mkt_orr_no1", "can_cld_mkt_orr_no2")}
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 
 
@@ -56,7 +60,7 @@ def _order_number(data: dict, field: str = "orr_no") -> str | None:
 
 
 async def submit(user: str, cid: str, environment: str, path: str, body: dict) -> dict:
-    """주문 1건을 보낸다. 접수되면 {'order_no', 'code', 'message'}를 돌려준다."""
+    """주문 1건을 보낸다. 접수되면 {'order_no', 'children', 'code', 'message'}를 돌려준다(children: SOR 자주문번호)."""
     if path not in ORDER_PATHS or environment not in {"live", "mock"}:
         raise BrokerError("허용되지 않은 NH 주문입니다.")
     secret = await brokers.get_credential(user, cid)
@@ -105,5 +109,6 @@ async def submit(user: str, cid: str, environment: str, path: str, body: dict) -
             # 블록이 빠진 성공 응답과 거절을 메시지로 구분하지 않는다. 호출자가 체결내역으로 확인한다.
             logger.info("NH 주문번호 없음: path=%s rsp_cd=%s", path, code)
             raise OrderOutcomeUnknown(f"NH 응답에 주문번호가 없습니다: {detail}")
-        return {"order_no": number, "code": code, "message": message}
+        children = [child for field in CHILD_FIELDS.get(path, ()) if (child := _order_number(data, field)) and child != number]
+        return {"order_no": number, "children": children, "code": code, "message": message}
     raise BrokerError("NH 인증이 만료되어 주문하지 못했습니다. 다시 시도해 주세요.")

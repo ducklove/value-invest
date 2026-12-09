@@ -20,6 +20,7 @@ from services.brokers import stock_orders
 router = APIRouter()
 StockCode = Annotated[str, StringConstraints(pattern=r"^[0-9][0-9A-Za-z]{5}$")]
 ClientOrderId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._:-]{1,64}$")]
+Venue = Literal["SOR", "KRX", "NXT"]
 NOTIFY_SETTINGS = {"popup": "order_fill_popup", "sound": "order_fill_sound", "external": "order_fill_external"}
 KEY_MIN_INTERVAL = 1.0
 _key_calls: dict[str, float] = {}
@@ -64,6 +65,7 @@ class OrderRequest(BaseModel):
     price: Annotated[float, Field(gt=0, le=1e9, allow_inf_nan=False)] | None = None
     environment: Literal["live", "mock"] | None = None
     client_order_id: ClientOrderId | None = None
+    venue: Venue | None = None  # 없으면 지금 시각·종목의 기본 시장(NXT 프리·애프터 → NXT, 정규장 → SOR, 동시호가 → KRX)
 
     @model_validator(mode="after")
     def price_matches_type(self):
@@ -102,9 +104,9 @@ async def order_accounts(request: Request):
 
 
 @router.get("/api/orders/book")
-async def order_book(request: Request, code: StockCode, account_id: str | None = None):
+async def order_book(request: Request, code: StockCode, account_id: str | None = None, venue: Venue | None = None):
     user, key = await _principal(request)
-    return await stock_orders.book(user, _account(account_id, key), code)
+    return await stock_orders.book(user, _account(account_id, key), code, venue=venue)
 
 
 @router.get("/api/orders/capacity")

@@ -42,13 +42,17 @@ def execution(number, *, code="005930", side="현금매수", qty=10, price=70000
 class FakeNH:
     def __init__(self):
         self.book = rest_book()
-        self.executions, self.orders, self.plan = [], [], []
+        self.executions, self.orders, self.plan, self.quotes = [], [], [], []
         self.next_no = 5000
+        self.nxt = {"005930"}  # NXT 거래 종목. 나머지는 NXT 시세 조회가 오류다(실제 NH 동작).
 
     async def pages(self, user, cid, path, body, environment="live", *, until=None):
         assert path in namuh.READ_PATHS
         if path == stock_orders.BOOK:
-            return [{"Output_0": dict(self.book)}]
+            self.quotes.append((body["market_cd"], body["iem_cd"]))
+            if body["market_cd"] == "NXT" and body["iem_cd"] not in self.nxt:
+                raise BrokerError("나무에서 조회를 처리하지 못했습니다.")
+            return [{"Output_0": {**self.book, "iem_cd": body["iem_cd"], "iem_nm": "*삼성전자", "market_status": body["market_cd"]}}]
         if path == stock_orders.EXECUTIONS:
             return [{"Output_0": [dict(row) for row in self.executions]}]
         if path == stock_orders.SELLABLE:
@@ -64,11 +68,13 @@ class FakeNH:
         if isinstance(spec, Exception):
             if spec.args and spec.args[-1] == "recorded":
                 self.next_no += 1
-                self.executions.append(execution(self.next_no, side="현금매수" if path.endswith("cashBuy") else "현금매도",
-                                                 qty=body["orr_qty"], price=float(body.get("orr_pr", 0))))
+                self.executions.append({**execution(self.next_no, side="현금매수" if path.endswith("cashBuy") else "현금매도",
+                                                   qty=body["orr_qty"], price=float(body.get("orr_pr", 0))),
+                                        "rmt_mkt_cd": body.get("rmt_mkt_cd", "KRX")})
             raise spec
         self.next_no += 1
-        return {"order_no": str(self.next_no), "code": "00000", "message": "주문이 정상 처리되었습니다."}
+        children = [str(9000 + self.next_no)] if body.get("rmt_mkt_cd") == "SOR" else []
+        return {"order_no": str(self.next_no), "children": children, "code": "00000", "message": "주문이 정상 처리되었습니다."}
 
 
 # ---- 순수 규칙 ---------------------------------------------------------------
@@ -96,6 +102,38 @@ def test_session_window_and_holidays():
     assert "휴장" in rules.session_error(at(10, 0), trading_day=False)
 
 
+def test_venue_plan_picks_nxt_outside_regular_hours_sor_inside_and_krx_for_auctions():
+    at = lambda h, m, s=0: datetime(2026, 12, 9, h, m, s, tzinfo=KST)  # noqa: E731
+    plan = lambda when, listed=True, day=True: rules.venue_plan(when, trading_day=day, nxt_listed=listed)  # noqa: E731
+    cases = [((7, 59), None, None), ((8, 0), "NXT", None), ((8, 40), "NXT", "KRX"), ((8, 55), "KRX", "KRX"),
+             ((9, 0), "SOR", "KRX"), ((10, 0), "SOR", "KRX"), ((15, 20), "KRX", "KRX"), ((15, 30), "NXT", None),
+             ((19, 59), "NXT", None), ((20, 0), None, None)]
+    for clock, listed, unlisted in cases:
+        assert (plan(at(*clock))["default"], plan(at(*clock), listed=False)["default"]) == (listed, unlisted), clock
+    after = plan(at(16, 0))["venues"]
+    assert (after["NXT"]["open"], after["NXT"]["limit_only"], after["NXT"]["session"]) == (True, True, "애프터마켓")
+    assert after["KRX"]["open"] is False and after["SOR"]["open"] is False
+    assert plan(at(10, 0))["venues"]["NXT"]["limit_only"] is False
+    assert plan(at(10, 0), listed=False)["venues"]["NXT"]["listed"] is False
+    assert plan(at(10, 0), day=False)["default"] is None
+    assert "휴장" in rules.closed_message(plan(at(10, 0), day=False))
+    assert "NXT 08:00~08:50" in rules.closed_message(plan(at(21, 0)))
+    assert "NXT" not in rules.closed_message(plan(at(21, 0), listed=False))
+    # NXT 메인마켓은 09:00:30에 연다. 그 전 30초는 SOR·KRX만.
+    assert plan(at(9, 0, 10))["venues"]["NXT"]["open"] is False and plan(at(9, 0, 30))["venues"]["NXT"]["open"] is True
+
+
+def test_session_errors_by_venue_and_order_type():
+    at = lambda h, m: datetime(2026, 12, 9, h, m, tzinfo=KST)  # noqa: E731
+    assert rules.session_error(at(16, 0), trading_day=True, venue="NXT") is None
+    assert "지정가" in rules.session_error(at(16, 0), trading_day=True, venue="NXT", order_type="market")
+    assert rules.session_error(at(10, 0), trading_day=True, venue="NXT", order_type="market") is None
+    assert "KRX 주문 접수 시간(08:30~15:30)" in rules.session_error(at(16, 0), trading_day=True, venue="KRX")
+    assert "통합(SOR) 주문 접수 시간(09:00~15:20)" in rules.session_error(at(15, 25), trading_day=True, venue="SOR")
+    assert "NXT에서 거래하지 않는" in rules.session_error(at(10, 0), trading_day=True, venue="SOR", nxt_listed=False)
+    assert "SOR·KRX·NXT" in rules.session_error(at(10, 0), trading_day=True, venue="ECN")
+
+
 def test_books_are_sorted_by_price_from_rest_and_ws():
     book = rules.book_from_rest(rest_book(), "005930")
     assert book["asks"][0] == [70100.0, 10.0] and book["asks"][-1] == [71000.0, 100.0]
@@ -116,7 +154,11 @@ def test_fill_notices_need_quantity_and_price_and_never_guess_side():
     body = {"accountno": "12345678901", "orderno": "0005001", "issuecd": "A005930", "issue_nm": "삼성전자", "slbygb": "2",
             "concgty": "3", "concprc": "70100", "conctime": "100512"}
     assert rules.fill_from_notice(body) == {"code": "005930", "name": "삼성전자", "side": "buy", "quantity": 3.0,
-                                            "price": 70100.0, "time": "10:05:12", "order_no": "5001"}
+                                            "price": 70100.0, "time": "10:05:12", "order_no": "5001", "market": None}
+    # SOR 주문은 요청 시장이 SOR, 실제 체결 시장은 전송 시장(snd_mkt_cd)이다.
+    assert rules.fill_from_notice({**body, "rmt_mkt_cd": "SOR", "snd_mkt_cd": "NXT", "issue_nm": "*삼성전자"})["market"] == "NXT"
+    assert rules.fill_from_notice({**body, "rmt_mkt_cd": "KRX"})["market"] == "KRX"
+    assert rules.fill_from_notice({**body, "issue_nm": "*삼성전자"})["name"] == "삼성전자"
     assert rules.fill_from_notice({**body, "slbygb": "1"})["side"] == "sell"
     assert rules.fill_from_notice({**body, "slbygb": "X"})["side"] is None
     assert rules.fill_from_notice({**body, "concgty": "0"}) is None  # 접수·확인 통보
@@ -152,15 +194,64 @@ class StockOrderBase(TempDbMixin):
 
 class StockOrderTests(StockOrderBase):
     async def test_limit_buy_sends_krx_cash_order_after_writing_ledger(self):
-        result = await stock_orders.place("u1", self.aid, self.request())
+        result = await stock_orders.place("u1", self.aid, self.request(venue="KRX"))
         path, body = self.fake.orders[0]
         self.assertEqual(path, namuh_orders.STOCK_BUY)
         self.assertEqual(body, {"act_no": "12345678901", "iem_cd": "005930", "orr_qty": 10, "nmn_pr_tp_cd": "01",
                                 "orr_cnd_dit_cd": "00", "ssl_nmn_pr_dit_cd": "00", "rmt_mkt_cd": "KRX", "sor_mkt_sli_yn": "N",
                                 "orr_pr": 70100})
         self.assertIsInstance(body["orr_pr"], int)
-        self.assertEqual((result["state"], result["broker_order_no"], result["source"], result["stock_name"]),
-                         ("accepted", "5001", "hub", "삼성전자"))
+        self.assertEqual((result["state"], result["broker_order_no"], result["source"], result["stock_name"], result["venue"]),
+                         ("accepted", "5001", "hub", "삼성전자", "KRX"))
+        self.assertEqual(self.fake.quotes[-1], ("KRX", "005930"))  # 가격 검사는 주문 시장의 호가로
+
+    async def test_default_venue_is_sor_in_regular_hours_and_nxt_after_hours(self):
+        result = await stock_orders.place("u1", self.aid, self.request())
+        self.assertEqual((self.fake.orders[-1][1]["rmt_mkt_cd"], self.fake.orders[-1][1]["sor_mkt_sli_yn"], result["venue"]),
+                         ("SOR", "N", "SOR"))
+        self.assertEqual(self.fake.quotes[-1], ("UNT", "005930"))  # SOR은 통합 호가로 검사
+        [row] = await ledger.for_day("u1", self.aid, "20261209")
+        self.assertEqual((row["broker_order_no"], row["child_order_nos"]), ("5001", "14001"))
+        with patch.object(stock_orders, "now_kst", lambda: datetime(2026, 12, 9, 16, 0, tzinfo=KST)):
+            after = await stock_orders.place("u1", self.aid, self.request(price=70200.0))
+            with self.assertRaisesRegex(BrokerError, "지정가"):
+                await stock_orders.place("u1", self.aid, self.request(order_type="market", price=None))
+            with self.assertRaisesRegex(BrokerError, "KRX 주문 접수 시간"):
+                await stock_orders.place("u1", self.aid, self.request(venue="KRX"))
+        self.assertEqual((self.fake.orders[-1][1]["rmt_mkt_cd"], after["venue"], len(self.fake.orders)), ("NXT", "NXT", 2))
+
+    async def test_stocks_not_on_nxt_use_krx_only(self):
+        self.fake.book = rest_book("069500", etf=True)
+        book = await stock_orders.book("u1", self.aid, "069500")
+        self.assertEqual((book["venue"], book["venues"]["nxt_listed"], book["venues"]["venues"]["SOR"]["listed"]),
+                         ("KRX", False, False))
+        with self.assertRaisesRegex(BrokerError, "NXT에서 거래하지 않는"):
+            await stock_orders.book("u1", self.aid, "069500", venue="NXT")
+        with self.assertRaisesRegex(BrokerError, "NXT에서 거래하지 않는"):
+            await stock_orders.place("u1", self.aid, self.request(code="069500", price=70100.0, venue="SOR"))
+        result = await stock_orders.place("u1", self.aid, self.request(code="069500", price=70100.0))
+        self.assertEqual((result["venue"], self.fake.orders[-1][1]["rmt_mkt_cd"]), ("KRX", "KRX"))
+        with patch.object(stock_orders, "now_kst", lambda: datetime(2026, 12, 9, 16, 0, tzinfo=KST)), \
+             self.assertRaisesRegex(BrokerError, "주문 접수 시간이 아닙니다"):
+            await stock_orders.place("u1", self.aid, self.request(code="069500", price=70100.0))
+        # NXT 여부는 캐시한다 — 같은 종목의 NXT 조회는 한 번.
+        self.assertEqual(self.fake.quotes.count(("NXT", "069500")), 1)
+
+    async def test_book_uses_the_requested_venue_market(self):
+        for venue, market in (("SOR", "UNT"), ("KRX", "KRX"), ("NXT", "NXT")):
+            book = await stock_orders.book("u1", self.aid, "005930", venue=venue, force=True)
+            self.assertEqual((book["venue"], book["market_status"], book["name"]), (venue, market, "삼성전자"))
+        self.assertEqual((await stock_orders.book("u1", self.aid, "005930"))["venue"], "SOR")  # 10:00 기본
+
+    async def test_sor_child_numbers_link_fills_and_listing_to_the_hub_order(self):
+        placed = await stock_orders.place("u1", self.aid, self.request(venue="SOR"))
+        notice = {"orderno": "14001", "issuecd": "005930", "issue_nm": "*삼성전자", "slbygb": "2", "concgty": "1",
+                  "concprc": "70100", "conctime": "100100", "rmt_mkt_cd": "SOR", "snd_mkt_cd": "NXT"}
+        event = await stock_orders.fill_event("u1", self.aid, "live", notice)
+        self.assertEqual((event["origin"], event["market"], event["name"]), ("hub", "NXT", "삼성전자"))
+        self.fake.executions = [{**execution(14001, filled=1), "rmt_mkt_cd": "SOR"}]
+        [row] = (await stock_orders.today("u1", self.aid, force=True))["orders"]
+        self.assertEqual((row["source"], row["order_id"], row["market"]), ("hub", placed["order_id"], "SOR"))
 
     async def test_market_sell_has_no_price(self):
         result = await stock_orders.place("u1", self.aid, self.request(side="sell", order_type="market", price=None))
@@ -175,8 +266,8 @@ class StockOrderTests(StockOrderBase):
         for request, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(BrokerError, message):
                 await stock_orders.place("u1", self.aid, request)
-        with patch.object(stock_orders, "now_kst", lambda: datetime(2026, 12, 9, 15, 31, tzinfo=KST)), \
-             self.assertRaisesRegex(BrokerError, "정규장"):
+        with patch.object(stock_orders, "now_kst", lambda: datetime(2026, 12, 9, 20, 1, tzinfo=KST)), \
+             self.assertRaisesRegex(BrokerError, "주문 접수 시간이 아닙니다"):
             await stock_orders.place("u1", self.aid, self.request())
         with patch.object(stock_orders, "now_kst", lambda: datetime(2026, 12, 12, 10, 0, tzinfo=KST)), \
              self.assertRaisesRegex(BrokerError, "휴장"):
@@ -205,8 +296,8 @@ class StockOrderTests(StockOrderBase):
         result = await stock_orders.place("u1", self.aid, self.request())
         self.assertEqual(len(self.fake.orders), 1)
         self.assertEqual((result["state"], result["broker_order_no"]), ("accepted", "5001"))
-        # 같은 조건의 미연결 주문이 둘이면 연결하지 않는다.
-        self.fake.executions.append(execution(4990, price=70100.0))
+        # 같은 조건(시장 포함)의 미연결 주문이 둘이면 연결하지 않는다. 다른 시장의 주문은 후보가 아니다.
+        self.fake.executions.append({**execution(4990, price=70100.0), "rmt_mkt_cd": "SOR"})
         self.fake.plan.append(namuh_orders.OrderOutcomeUnknown("응답 유실", "recorded"))
         result = await stock_orders.place("u1", self.aid, self.request())
         self.assertEqual((result["state"], result["broker_order_no"]), ("unknown", None))
@@ -366,7 +457,15 @@ def test_hub_delivers_private_events_without_coalescing_fills():
     hub.notify("u1", {"type": "orderbook", "code": "005930", "asks": [[1, 1]], "bids": []})
     hub.notify("u1", {"type": "orderbook", "code": "005930", "asks": [[2, 1]], "bids": []})
     assert mine.pending[("orderbook", "005930")]["asks"] == [[2, 1]]
-    assert hub.book_codes("cid") == {"005930"} and hub.book_codes("other") == set()
+    assert hub.book_codes("cid") == {("005930", "KRX")} and hub.book_codes("other") == set()
+    # 시장을 바꾸면 이전 시장 호가는 버리고 새 시장 호가만 받는다.
+    hub.watch_book(mine, "cid", "005930", "NXT")
+    assert ("orderbook", "005930") not in mine.pending
+    hub.notify("u1", {"type": "orderbook", "code": "005930", "venue": "KRX", "asks": [[3, 1]], "bids": []})
+    assert ("orderbook", "005930") not in mine.pending
+    hub.notify("u1", {"type": "orderbook", "code": "005930", "venue": "NXT", "asks": [[4, 1]], "bids": []})
+    assert mine.pending[("orderbook", "005930")]["asks"] == [[4, 1]]
+    assert hub.book_codes("cid") == {("005930", "NXT")}
     hub.subscribe(mine, {})
     assert ("fill", "a") in mine.pending  # 시세 구독 변경이 체결 알림을 지우지 않는다.
     hub.watch_book(mine, None, None)
@@ -458,6 +557,51 @@ async def test_rejected_order_book_is_reported_and_not_retried_on_that_socket():
         with pytest.raises(asyncio.CancelledError):
             await realtime.stream("owner", "cid-reject", [], "live", notice_channels=("d2",), changed=lambda aid: None)
     assert sent.count(("1", "ob")) == 1
-    assert viewer.pending["orderbook_status"] == {"type": "orderbook_status", "code": "005930", "state": "unavailable"}
+    assert viewer.pending["orderbook_status"] == {"type": "orderbook_status", "code": "005930", "venue": "KRX", "state": "unavailable"}
     assert realtime.status("owner")["state"] != "degraded"  # 호가 거절은 시세 연결 장애가 아니다.
+    notifications._states.clear()
+
+
+@pytest.mark.asyncio
+async def test_order_book_feed_switches_channel_with_the_venue():
+    sent = []
+    ready = asyncio.Event()
+    hub = QuoteHub()
+    viewer = Client("owner")
+    hub.clients.add(viewer)
+    hub.watch_book(viewer, "cid-venue", "005930", "NXT")
+
+    class Socket:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def send(self, value):
+            body = json.loads(value)
+            sent.append((body["header"]["tr_type"], body["body"]["tr_cd"], body["body"]["tr_key"]))
+            if body["body"]["tr_cd"] == "nb":
+                ready.set()
+
+        async def __aiter__(self):
+            await asyncio.wait_for(ready.wait(), 5)
+            yield json.dumps({"header": {"tr_cd": "nb", "tr_type": "1", "rsp_cd": "00000"}, "body": {"tr_key": ["005930"]}})
+            # 다른 시장(ob) 호가는 등록하지 않았으므로 흘려보낸다.
+            yield json.dumps({"header": {"tr_cd": "ob", "tr_key": "005930"},
+                              "body": {"code": "005930", "hotime": "160001", "offer": "70900", "offerrem": "1", "bid": "70800", "bidrem": "1"}})
+            yield json.dumps({"header": {"tr_cd": "nb", "tr_key": "005930"},
+                              "body": {"code": "005930", "hotime": "160002", "offer": "70100", "offerrem": "5", "bid": "70000", "bidrem": "4"}})
+            raise asyncio.CancelledError
+
+    with patch.object(realtime.namuh, "token", AsyncMock(return_value="token")), \
+         patch.object(realtime.websockets, "connect", return_value=Socket()), \
+         patch.object(realtime, "_hub", lambda: hub):
+        with pytest.raises(asyncio.CancelledError):
+            await realtime.stream("owner", "cid-venue", [], "live", notice_channels=("d2",), changed=lambda aid: None)
+    assert ("1", "nb", "005930") in sent and ("2", "nb", "005930") in sent
+    assert not any(channel == "ob" for _, channel, _ in sent)
+    book = viewer.pending[("orderbook", "005930")]
+    assert (book["venue"], book["asks"]) == ("NXT", [[70100.0, 5.0]])
+    assert viewer.pending["orderbook_status"] == {"type": "orderbook_status", "code": "005930", "venue": "NXT", "state": "live"}
     notifications._states.clear()

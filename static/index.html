@@ -1519,6 +1519,8 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
     <form id="pfOrderForm" class="pf-order-form" novalidate>
       <fieldset id="pfOrderFields" class="pf-order-fields">
         <div id="pfOrderSides" class="pf-order-sides"><button type="button" data-order-side="buy" aria-pressed="true">매수</button><button type="button" data-order-side="sell" aria-pressed="false">매도</button></div>
+        <div id="pfOrderVenues" class="pf-order-venues" role="group" aria-label="주문 시장"></div>
+        <p id="pfOrderVenueNote" class="pf-trade-help pf-order-venue-note" aria-live="polite"></p>
         <fieldset class="pf-order-types"><legend class="sr-only">주문 종류</legend>
           <label><input type="radio" name="pfOrderType" value="limit" checked> 지정가</label>
           <label><input type="radio" name="pfOrderType" value="market"> 시장가</label>

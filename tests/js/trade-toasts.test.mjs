@@ -165,8 +165,9 @@ test('주문 창 같은 모달이 열려 있으면 팝업을 그 안으로 옮�
     return selector === ':modal' ? this === dialog && this.open : matches.call(this, selector);
   };
   dialog.open = true;
-  await emit({ type: 'fill', id: 'm1', origin: 'hub', code: '005930', name: '삼성전자', side: 'sell', quantity: 15, price: 1889, time: '15:15:40' });
+  await emit({ type: 'fill', id: 'm1', origin: 'hub', code: '005930', name: '삼성전자', side: 'sell', quantity: 15, price: 1889, time: '15:15:40', market: 'NXT' });
   assert.equal(toasts().length, 1);
+  assert.match(toasts()[0].querySelector('.trade-toast-meta').textContent, /이 화면 주문 · NXT · 15:15:40/);
   assert.equal(w.document.getElementById('tradeToasts').parentElement, dialog, '열린 모달 안에 둔다');
   assert.match(toasts()[0].textContent, /매도 체결/);
 

@@ -49,8 +49,8 @@ const QuoteManager = {
   orderbookWatch: null,
 
   // 주문 창의 실시간 호가. 서버가 이 사용자의 NH 주식 계좌 키로 한 종목만 구독해 준다.
-  watchOrderbook(accountId, code) {
-    this.orderbookWatch = accountId && code ? { account_id: String(accountId), code: String(code) } : null;
+  watchOrderbook(accountId, code, venue = 'KRX') {
+    this.orderbookWatch = accountId && code ? { account_id: String(accountId), code: String(code), venue: String(venue || 'KRX') } : null;
     return this._sendOrderbookWatch();
   },
 

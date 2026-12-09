@@ -2,6 +2,8 @@
 // 호가는 서버 공용 소켓의 실시간 호가(quote-manager.js → 'vi:orderbook')를 쓰고, 안 되면 3초마다 조회한다.
 // 주문은 '주문 확인' 뒤 전송 버튼을 누른 경우에만 한 번 보낸다. 실패해도 자동으로 다시 보내지 않는다.
 // 서버가 전송 직전에 장 시간·가격제한폭·호가단위를 다시 확인한다(services/brokers/stock_orders.py).
+// 주문 시장은 통합(SOR)·KRX·NXT. 고르지 않으면 서버가 정한 지금의 기본 시장을 따른다(NXT 프리·애프터 → NXT,
+// 정규장 → SOR, 동시호가 → KRX). 호가창과 실시간 호가도 고른 시장 기준이다.
 // 같은 파일에 다른 프로젝트용 '주문 API 키' 관리 창이 있다(계좌 관리의 NH 주식 계좌 카드에서 연다).
 // 전역 의존(utils.js): apiFetchJson, escapeHtml. 선택 의존: PfStore, QuoteManager.
 const PF_ORDER_POLL_MS = 3000;
@@ -12,9 +14,12 @@ const PF_ORDER_SIDE = { buy: '매수', sell: '매도' };
 const PF_ORDER_STATE = { sending: '전송 중', accepted: '접수', rejected: '거절', unknown: '접수 여부 미확인', cancelled: '취소' };
 const PF_ORDER_FEED = { live: '실시간 호가', connecting: '실시간 연결 중', polling: '3초마다 조회', idle: '' };
 const PF_ORDER_CODE = /^[0-9][0-9A-Z]{5}$/;
+const PF_ORDER_VENUES = ['SOR', 'KRX', 'NXT'];
+const PF_ORDER_VENUE_HELP = { SOR: 'KRX·NXT 중 유리한 시장으로 자동 주문', KRX: '한국거래소', NXT: '넥스트레이드' };
 
 const PfOrder = {
   code: null, name: null, accounts: null, accountId: null, book: null, side: 'buy', capacity: null,
+  venue: null, venueChosen: false, venues: null,
   pending: null, busy: false, generation: 0, feed: 'idle', wsAt: 0, restAt: 0, pollTimer: null, todayTimer: null, priceTouched: false,
 };
 const PfOrderKeys = { account: null, busy: false };
@@ -68,7 +73,9 @@ async function pfOpenBrokerOrder(code, options = {}) {
   PfOrder.code = String(code || '').trim().toUpperCase();
   const item = typeof PfStore !== 'undefined' ? PfStore.items.find(row => row.stock_code === PfOrder.code) : null;
   PfOrder.name = options.name || item?.stock_name || PfOrder.code;
-  PfOrder.book = PfOrder.capacity = null;
+  PfOrder.book = PfOrder.capacity = PfOrder.venues = null;
+  PfOrder.venueChosen = PF_ORDER_VENUES.includes(options.venue);
+  PfOrder.venue = PfOrder.venueChosen ? options.venue : null;
   PfOrder.feed = 'idle';
   PfOrder.wsAt = PfOrder.restAt = 0;
   PfOrder.priceTouched = Number(options.price) > 0;
@@ -80,9 +87,12 @@ async function pfOpenBrokerOrder(code, options = {}) {
   _pfOrdEl('Totals').textContent = '';
   _pfOrdEl('Today').innerHTML = '';
   _pfOrdEl('Capacity').textContent = '';
+  _pfOrdEl('Venues').innerHTML = '';
+  _pfOrdEl('VenueNote').textContent = '';
   _pfOrdEl('Quantity').value = Number.isInteger(Number(options.quantity)) && Number(options.quantity) > 0 ? String(Number(options.quantity)) : '';
   _pfOrdEl('Price').value = PfOrder.priceTouched ? String(Number(options.price)) : '';
   _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="limit"]').checked = true;
+  _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="market"]').disabled = false;
   pfOrderSetSide(options.side === 'sell' ? 'sell' : 'buy', { keepPrice: true });
   pfOrderTypeChanged();
   _pfOrdEl('Fields').disabled = true;
@@ -143,17 +153,27 @@ async function pfOrderAccountChanged() {
   const accountId = select.value;
   pfOrderStopFeed();
   if (typeof QuoteManager !== 'undefined') QuoteManager.watchOrderbook(null, null);
-  await pfOpenBrokerOrder(PfOrder.code, { accountId, name: PfOrder.name, side: PfOrder.side });
+  await pfOpenBrokerOrder(PfOrder.code, { accountId, name: PfOrder.name, side: PfOrder.side,
+    venue: PfOrder.venueChosen ? PfOrder.venue : undefined });
 }
 
 async function pfOrderLoadBook() {
   const generation = PfOrder.generation;
   const params = new URLSearchParams({ account_id: PfOrder.accountId, code: PfOrder.code });
+  const requested = PfOrder.venueChosen ? PfOrder.venue : null;
+  if (requested) params.set('venue', requested);
   const data = await apiFetchJson(`/api/orders/book?${params}`, { errorMessage: '호가를 불러오지 못했습니다.' });
-  if (generation !== PfOrder.generation) return;
+  // 응답을 기다리는 사이 다른 시장을 골랐으면 버린다.
+  if (generation !== PfOrder.generation || (PfOrder.venueChosen ? PfOrder.venue : null) !== requested) return;
   PfOrder.restAt = Date.now();
+  // 기본 시장을 따르는 중 시간대가 바뀌면(예: 15:20 SOR → KRX 동시호가) 호가와 실시간 구독을 그 시장으로 옮긴다.
+  const venueChanged = !!PfOrder.venue && data.venue !== PfOrder.venue;
+  PfOrder.venue = data.venue || 'KRX';
+  PfOrder.venues = data.venues || null;
+  pfOrderRenderVenues();
+  if (venueChanged && PfOrder.feed !== 'idle') pfOrderStartFeed();
   // 실시간 호가를 받는 중이면 잔량은 소켓 값을 유지하고 가격 범위·현재가만 갱신한다.
-  const keepLive = PfOrder.feed === 'live' && PfOrder.book && PfOrder.wsAt > PfOrder.restAt - PF_ORDER_STALE_MS;
+  const keepLive = !venueChanged && PfOrder.feed === 'live' && PfOrder.book && PfOrder.wsAt > PfOrder.restAt - PF_ORDER_STALE_MS;
   PfOrder.book = keepLive ? { ...data, asks: PfOrder.book.asks, bids: PfOrder.book.bids, total_ask: PfOrder.book.total_ask,
     total_bid: PfOrder.book.total_bid, book_time: PfOrder.book.book_time } : data;
   if (data.name && PfOrder.name === PfOrder.code) {
@@ -166,6 +186,57 @@ async function pfOrderLoadBook() {
   }
   pfOrderRenderBook();
   pfOrderRenderAmount();
+}
+
+function _pfOrdVenueInfo(venue = PfOrder.venue) { return PfOrder.venues?.venues?.[venue] || null; }
+
+function pfOrderRenderVenues() {
+  const plan = PfOrder.venues;
+  const host = _pfOrdEl('Venues');
+  if (!plan?.venues) { host.innerHTML = ''; _pfOrdEl('VenueNote').textContent = ''; return; }
+  host.innerHTML = PF_ORDER_VENUES.map(venue => {
+    const info = plan.venues[venue] || {};
+    const selected = venue === PfOrder.venue;
+    const reason = !info.listed ? 'NXT에서 거래하지 않는 종목' : !info.open ? `접수 시간 ${info.hours}` : PF_ORDER_VENUE_HELP[venue];
+    return `<button type="button" data-order-venue="${venue}" aria-pressed="${selected}"${!selected && (!info.listed || !info.open) ? ' disabled' : ''}`
+      + ` title="${escapeHtml(reason)}">${escapeHtml(info.label || venue)}</button>`;
+  }).join('');
+  const info = _pfOrdVenueInfo();
+  const note = !plan.default && !info?.open ? '지금은 주문 접수 시간이 아닙니다.'
+    : info && !info.open ? `${info.label} 접수 시간(${info.hours})이 아닙니다.`
+    : info ? [info.label, info.session, info.limit_only ? '지정가만' : PF_ORDER_VENUE_HELP[PfOrder.venue]].filter(Boolean).join(' · ') : '';
+  _pfOrdEl('VenueNote').textContent = note + (!plan.nxt_listed ? ' · NXT 미거래 종목' : '');
+  pfOrderApplyVenueLimits();
+}
+
+// NXT 프리·애프터마켓은 지정가만 받는다.
+function pfOrderApplyVenueLimits() {
+  const market = _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="market"]');
+  const limitOnly = !!_pfOrdVenueInfo()?.limit_only;
+  market.disabled = limitOnly;
+  if (limitOnly && market.checked) {
+    _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="limit"]').checked = true;
+    pfOrderTypeChanged();
+  }
+}
+
+async function pfOrderSetVenue(venue) {
+  if (!PF_ORDER_VENUES.includes(venue) || PfOrder.busy || venue === PfOrder.venue) return;
+  PfOrder.venue = venue;
+  PfOrder.venueChosen = true;
+  // 이전 시장의 잔량을 새 시장 호가로 착각하지 않게 비운다.
+  PfOrder.book = null;
+  PfOrder.wsAt = 0;
+  _pfOrdClearConfirm();
+  pfOrderRenderVenues();
+  _pfOrdStatus(`${_pfOrdVenueInfo()?.label || venue} 호가를 불러오고 있습니다…`);
+  try {
+    await pfOrderLoadBook();
+    _pfOrdStatus('');
+    pfOrderStartFeed();
+  } catch (error) {
+    _pfOrdStatus(error.message);
+  }
 }
 
 function _pfOrdDirection(price) {
@@ -212,7 +283,7 @@ function pfOrderStopFeed() {
 
 function pfOrderStartFeed() {
   pfOrderStopFeed();
-  const requested = typeof QuoteManager !== 'undefined' && QuoteManager.watchOrderbook(PfOrder.accountId, PfOrder.code);
+  const requested = typeof QuoteManager !== 'undefined' && QuoteManager.watchOrderbook(PfOrder.accountId, PfOrder.code, PfOrder.venue || 'KRX');
   PfOrder.feed = requested ? 'connecting' : 'polling';
   pfOrderRenderFeed();
   _pfOrdSchedule(requested ? PF_ORDER_WS_GRACE_MS : PF_ORDER_POLL_MS);
@@ -241,6 +312,7 @@ async function pfOrderPoll() {
 
 function pfOrderOnBook(tick) {
   if (!tick || !_pfOrdEl('Dialog').open || tick.code !== PfOrder.code || !PfOrder.book) return;
+  if ((tick.venue || 'KRX') !== (PfOrder.venue || 'KRX')) return;
   PfOrder.wsAt = Date.now();
   if (PfOrder.feed !== 'live') { PfOrder.feed = 'live'; pfOrderRenderFeed(); }
   PfOrder.book = { ...PfOrder.book, asks: tick.asks || [], bids: tick.bids || [], total_ask: tick.total_ask ?? PfOrder.book.total_ask,
@@ -250,6 +322,7 @@ function pfOrderOnBook(tick) {
 
 function pfOrderOnBookStatus(status) {
   if (!status || !_pfOrdEl('Dialog').open || status.code !== PfOrder.code) return;
+  if (status.venue && status.venue !== (PfOrder.venue || 'KRX')) return;
   if (status.state === 'live') {
     PfOrder.feed = 'live';
     PfOrder.wsAt = Math.max(PfOrder.wsAt, PfOrder.restAt);
@@ -371,6 +444,10 @@ function pfOrderRequest() {
   const quantity = Number(_pfOrdEl('Quantity').value);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000000) throw new Error('수량은 1주 이상의 정수로 입력해 주세요.');
   const orderType = _pfOrdType();
+  const venue = PfOrder.venue || 'KRX';
+  const info = _pfOrdVenueInfo(venue);
+  if (info && !info.open) throw new Error(`${info.label} 주문 접수 시간(${info.hours})이 아닙니다.`);
+  if (info?.limit_only && orderType === 'market') throw new Error(`${info.label} ${info.session || ''}에서는 지정가만 주문할 수 있습니다.`);
   let price = null;
   if (orderType === 'limit') {
     price = Number(_pfOrdEl('Price').value);
@@ -383,7 +460,7 @@ function pfOrderRequest() {
   }
   const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   return { account_id: account.account_id, code: PfOrder.code, side: PfOrder.side, order_type: orderType, quantity, price,
-    environment: account.environment, client_order_id: `hub-${nonce}` };
+    venue, environment: account.environment, client_order_id: `hub-${nonce}` };
 }
 
 function pfOrderReview(event) {
@@ -395,13 +472,15 @@ function pfOrderReview(event) {
     const side = PF_ORDER_SIDE[request.side];
     const amount = _pfOrdAmount(request.quantity, request.price);
     const capacity = PfOrder.capacity?.side === request.side ? PfOrder.capacity : null;
+    const venueInfo = _pfOrdVenueInfo(request.venue);
+    const venueText = [venueInfo?.label || request.venue, venueInfo?.session].filter(Boolean).join(' ');
     const warning = capacity && request.quantity > capacity.quantity
       ? `<p class="pf-order-warning">조회한 ${side} 가능 수량(${_pfOrdNum(capacity.quantity)}주)보다 많습니다. NH가 거절할 수 있습니다.</p>` : '';
     PfOrder.pending = request;
     _pfOrdEl('Confirm').innerHTML = `<p><span class="pf-order-env${live ? ' is-live' : ''}">${live ? '실계좌' : '모의계좌'}</span> ${escapeHtml(account.name)} · ${escapeHtml(account.account_mask || '')}</p>`
       + `<p class="pf-order-confirm-line is-${request.side}"><strong>${escapeHtml(PfOrder.name)} ${side}</strong> ${_pfOrdNum(request.quantity)}주 · `
       + `${request.order_type === 'market' ? '시장가' : `지정가 ${_pfOrdNum(request.price)}원`}</p>`
-      + `<p class="pf-trade-help">${request.order_type === 'market' && request.side === 'buy' ? '최대 ' : '예상 '}금액 ${_pfOrdNum(amount)}원 · 수수료·세금 별도 · 당일 정규장(08:30~15:30)에만 접수됩니다.</p>${warning}`;
+      + `<p class="pf-trade-help">주문 시장 <strong>${escapeHtml(venueText)}</strong> · ${request.order_type === 'market' && request.side === 'buy' ? '최대 ' : '예상 '}금액 ${_pfOrdNum(amount)}원 · 수수료·세금 별도 · 당일 주문</p>${warning}`;
     const submit = _pfOrdEl('Submit');
     submit.hidden = false;
     submit.className = `pf-add-btn pf-order-submit is-${request.side}`;
@@ -478,15 +557,15 @@ function pfOrderRenderToday(data) {
     const note = row.rejected ? `거부 · ${escapeHtml(row.rejected)}` : row.original_no ? `정정·취소 · 원주문 ${escapeHtml(row.original_no)}` : '';
     const cancel = row.remaining > 0 && !row.original_no && !row.rejected
       ? `<button type="button" data-order-cancel="${escapeHtml(row.order_no)}">잔량 취소</button>` : '';
-    return `<tr><td class="${row.side ? 'is-' + escapeHtml(row.side) : ''}">${side}</td><td>${_pfOrdNum(row.quantity)}주</td>`
+    return `<tr><td class="${row.side ? 'is-' + escapeHtml(row.side) : ''}">${side}</td><td>${escapeHtml(row.market || '')}</td><td>${_pfOrdNum(row.quantity)}주</td>`
       + `<td>${row.price ? _pfOrdNum(row.price) : escapeHtml(row.price_type || '시장가')}</td>`
       + `<td>${_pfOrdNum(row.filled)}주${row.avg_price ? '@' + _pfOrdNum(row.avg_price, 2) : ''}</td><td>${_pfOrdNum(row.remaining)}주</td>`
       + `<td><span class="pf-order-source">${_pfOrdSource(row)}</span>${note ? `<small>${note}</small>` : ''}</td><td>${escapeHtml(row.order_no)}</td><td>${cancel}</td></tr>`;
   }).join('');
-  const pending = unconfirmed.map(row => `<li>${PF_ORDER_SIDE[row.side] || ''} ${_pfOrdNum(row.quantity)}주 ${row.price ? _pfOrdNum(row.price) + '원' : '시장가'}`
+  const pending = unconfirmed.map(row => `<li>${PF_ORDER_SIDE[row.side] || ''}${row.venue ? ' ' + escapeHtml(row.venue) : ''} ${_pfOrdNum(row.quantity)}주 ${row.price ? _pfOrdNum(row.price) + '원' : '시장가'}`
     + ` · <strong>${escapeHtml(PF_ORDER_STATE[row.state] || row.state)}</strong>${row.message ? ' · ' + escapeHtml(row.message) : ''}</li>`).join('');
   _pfOrdEl('Today').innerHTML = '<h3>오늘 주문</h3>'
-    + (rows ? `<div class="pf-derivative-table-wrap"><table class="pf-order-today-table"><thead><tr><th>구분</th><th>주문</th><th>가격</th><th>체결</th><th>미체결</th><th>출처</th><th>주문번호</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '')
+    + (rows ? `<div class="pf-derivative-table-wrap"><table class="pf-order-today-table"><thead><tr><th>구분</th><th>시장</th><th>주문</th><th>가격</th><th>체결</th><th>미체결</th><th>출처</th><th>주문번호</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '')
     + (pending ? `<p class="pf-trade-help">증권사 주문번호가 없는 주문</p><ul class="pf-order-unconfirmed">${pending}</ul>` : '');
 }
 
@@ -622,6 +701,8 @@ _pfOrdEl('Submit').addEventListener('click', pfOrderSubmit);
 _pfOrdEl('Dialog').addEventListener('click', event => {
   const side = event.target.closest('[data-order-side]');
   if (side) { pfOrderSetSide(side.dataset.orderSide); return; }
+  const venue = event.target.closest('[data-order-venue]');
+  if (venue) { pfOrderSetVenue(venue.dataset.orderVenue); return; }
   const step = event.target.closest('[data-order-step]');
   if (step) { pfOrderStep(Number(step.dataset.orderStep)); return; }
   const level = event.target.closest('[data-order-price]');

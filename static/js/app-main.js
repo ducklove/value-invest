@@ -256,7 +256,8 @@ function _applyViewDeepLink(view, params) {
     // 다른 프로젝트가 주문 창을 미리 채워 열 수 있다. 전송은 항상 사용자가 확인해서 누른다.
     const order = String(params.get('order') || '').trim().toUpperCase();
     if (/^[0-9][0-9A-Z]{5}$/.test(order) && typeof loadFeatureScripts === 'function') {
-      const options = { side: params.get('side'), quantity: params.get('qty'), price: params.get('price'), accountId: params.get('account') };
+      const options = { side: params.get('side'), quantity: params.get('qty'), price: params.get('price'), accountId: params.get('account'),
+        venue: String(params.get('venue') || '').trim().toUpperCase() || undefined };
       loadFeatureScripts('order').then(() => pfOpenBrokerOrder(order, options)).catch(error => showToast(error.message));
     }
   }

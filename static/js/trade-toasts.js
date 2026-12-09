@@ -112,7 +112,7 @@ function tradeToastShow(fill) {
   amount.textContent = `${_tradeToastNum(fill.quantity)}주 @ ${_tradeToastNum(fill.price, 2)}원`;
   const meta = document.createElement('small');
   meta.className = 'trade-toast-meta';
-  meta.textContent = [fill.account_name || 'NH', TRADE_TOAST_ORIGIN[fill.origin] || '', fill.time || '',
+  meta.textContent = [fill.account_name || 'NH', TRADE_TOAST_ORIGIN[fill.origin] || '', fill.market || '', fill.time || '',
     fill.environment === 'mock' ? '모의' : ''].filter(Boolean).join(' · ');
   toast.append(title, amount, meta);
   // 클릭은 닫기만 한다. 버튼이 아니므로 탭 이동이나 포커스를 받지 않는다.

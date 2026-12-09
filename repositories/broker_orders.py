@@ -10,9 +10,9 @@ import aiosqlite
 from repositories.broker_secrets import BrokerError
 from repositories.db import get_db, transaction
 
-_FIELDS = frozenset({"broker_order_no", "state", "message", "stock_name"})
+_FIELDS = frozenset({"broker_order_no", "child_order_nos", "state", "message", "stock_name"})
 _COLUMNS = ("order_id,account_id,environment,source,client_order_id,stock_code,stock_name,side,order_type,quantity,"
-            "price,order_date,broker_order_no,state,message,created_at,updated_at")
+            "price,order_date,venue,broker_order_no,child_order_nos,state,message,created_at,updated_at")
 
 
 class OrderNotFound(BrokerError):
@@ -31,16 +31,16 @@ def _now() -> str:
 
 async def create(user: str, account_id: str, *, environment: str, source: str, api_key_id: str | None,
                  client_order_id: str | None, code: str, name: str | None, side: str, order_type: str,
-                 quantity: int, price: float | None, order_date: str) -> int:
+                 quantity: int, price: float | None, order_date: str, venue: str = "KRX") -> int:
     now = _now()
     try:
         async with transaction() as db:
             cursor = await db.execute(
                 "INSERT INTO broker_orders (google_sub,account_id,environment,source,api_key_id,client_order_id,stock_code,"
-                "stock_name,side,order_type,quantity,price,order_date,state,created_at,updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "stock_name,side,order_type,quantity,price,order_date,venue,state,created_at,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (user, account_id, environment, source, api_key_id, client_order_id, code, name, side, order_type,
-                 quantity, price, order_date, "sending", now, now))
+                 quantity, price, order_date, venue, "sending", now, now))
             return cursor.lastrowid
     except aiosqlite.IntegrityError:
         raise DuplicateClientOrder("이미 접수한 client_order_id입니다. 같은 주문을 다시 보내지 않습니다.") from None
@@ -88,18 +88,25 @@ async def count_for_key(api_key_id: str, order_date: str) -> int:
     return int(row["n"])
 
 
+def numbers(order: dict) -> list[str]:
+    """주문 1건의 NH 주문번호들: 원주문번호와 SOR 자주문번호(KRX·NXT)."""
+    children = [part for part in str(order.get("child_order_nos") or "").split(",") if part]
+    return [number for number in [order.get("broker_order_no"), *children] if number]
+
+
 async def known_numbers(user: str, account_id: str, order_date: str) -> set[str]:
     db = await get_db()
     rows = await (await db.execute(
-        "SELECT broker_order_no FROM broker_orders WHERE google_sub=? AND account_id=? AND order_date=? AND broker_order_no IS NOT NULL",
-        (user, account_id, order_date))).fetchall()
-    return {row["broker_order_no"] for row in rows}
+        "SELECT broker_order_no, child_order_nos FROM broker_orders WHERE google_sub=? AND account_id=? AND order_date=? "
+        "AND broker_order_no IS NOT NULL", (user, account_id, order_date))).fetchall()
+    return {number for row in rows for number in numbers(dict(row))}
 
 
 async def match_number(user: str, account_id: str, order_no: str) -> dict | None:
-    """체결 통보의 주문번호가 허브·API 주문이면 그 출처와 매매 방향({"source", "side"})을 돌려준다."""
+    """체결 통보의 주문번호(원주문 또는 SOR 자주문)가 허브·API 주문이면 그 출처와 매매 방향을 돌려준다."""
     db = await get_db()
     row = await (await db.execute(
-        "SELECT source, side FROM broker_orders WHERE google_sub=? AND account_id=? AND broker_order_no=? ORDER BY order_id DESC LIMIT 1",
-        (user, account_id, order_no))).fetchone()
-    return {"source": row["source"], "side": row["side"]} if row else None
+        "SELECT source, side, venue FROM broker_orders WHERE google_sub=? AND account_id=? "
+        "AND (broker_order_no=? OR ','||COALESCE(child_order_nos,'')||',' LIKE '%,'||?||',%') ORDER BY order_id DESC LIMIT 1",
+        (user, account_id, order_no, order_no))).fetchone()
+    return {"source": row["source"], "side": row["side"], "venue": row["venue"]} if row else None

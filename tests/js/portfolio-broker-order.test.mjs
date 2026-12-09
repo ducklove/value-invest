@@ -49,7 +49,7 @@ function setup(handler, { accounts = ACCOUNTS } = {}) {
     if (path === '/api/orders/keys' && !options.method) return [];
     return {};
   };
-  w.QuoteManager = { watchOrderbook: (accountId, code) => { watched.push([accountId, code]); return true; } };
+  w.QuoteManager = { watchOrderbook: (accountId, code, venue) => { watched.push(code ? [accountId, code, venue] : [accountId, code]); return true; } };
   w.PfStore = { accountId: '', items: [{ stock_code: '005930', stock_name: '삼성전자', quote: { price: 70000 } }] };
   w.confirm = () => true;
   for (const id of ['pfOrderDialog', 'pfOrderKeysDialog']) {
@@ -71,7 +71,7 @@ test('호가를 위아래로 보여 주고, 가격을 누르면 넣고, 확인 �
   await s.w.pfOpenBrokerOrder('005930');
   assert.equal(s.el('Title').textContent, '삼성전자 주문');
   assert.match(s.el('Env').textContent, /실계좌/);
-  assert.deepEqual(s.watched.at(-1), ['acc-1', '005930']);
+  assert.deepEqual(s.watched.at(-1), ['acc-1', '005930', 'KRX']);  // 시장 안내가 없는 응답은 KRX
   const rows = [...s.el('Book').querySelectorAll('tr')];
   assert.equal(rows.length, 20);
   assert.equal(rows[0].querySelector('[data-order-price]').dataset.orderPrice, '71000');  // 가장 높은 매도호가가 맨 위
@@ -108,7 +108,7 @@ test('호가를 위아래로 보여 주고, 가격을 누르면 넣고, 확인 �
   assert.equal(sent.length, 1);
   const body = JSON.parse(sent[0].options.body);
   assert.deepEqual({ ...body, client_order_id: undefined }, { account_id: 'acc-1', code: '005930', side: 'sell', order_type: 'limit', quantity: 6,
-    price: 69800, environment: 'live', client_order_id: undefined });
+    price: 69800, venue: 'KRX', environment: 'live', client_order_id: undefined });
   assert.match(body.client_order_id, /^hub-[a-z0-9]+-[a-z0-9]+$/);
   assert.match(s.el('Status').textContent, /매도 주문이 접수되었습니다 · 주문번호 5001/);
   assert.ok(s.calls.some(call => call.path.startsWith('/api/orders?') && call.path.includes('refresh=true')));
@@ -236,7 +236,7 @@ test('계좌를 바꾸면 확인과 수량이 초기화되고 이전 계좌의 �
   assert.equal(s.el('Account').value, 'acc-2');
   assert.equal(s.el('Quantity').value, '');
   assert.equal(s.el('Submit').hidden, true);
-  assert.deepEqual(s.watched.at(-1), ['acc-2', '0205H0']);
+  assert.deepEqual(s.watched.at(-1), ['acc-2', '0205H0', 'KRX']);
   assert.deepEqual(s.posts(), []);
 });
 
@@ -271,4 +271,108 @@ test('주문 API 키는 만들 때 한 번만 보여 주고, 이 계좌의 키�
   assert.match(key('List').textContent, /폐기됨/);
   key('Close').click();
   assert.equal(key('Value').value, '');  // 닫으면 원문 키를 지운다.
+});
+
+
+// 서버 venue_plan 모양. regular = 10:00(정규장), after = 16:00(NXT 애프터마켓).
+function venuePlan({ at = 'regular', listed = true } = {}) {
+  const label = { SOR: '통합(SOR)', KRX: 'KRX', NXT: 'NXT' };
+  const sessions = at === 'after' ? { NXT: '애프터마켓' } : { SOR: '정규장', KRX: '정규장', NXT: '메인마켓' };
+  const venues = Object.fromEntries(['SOR', 'KRX', 'NXT'].map(venue => {
+    const ok = venue === 'KRX' || listed;
+    const open = ok && !!sessions[venue];
+    return [venue, { label: label[venue], listed: ok, open, session: open ? sessions[venue] : null,
+      limit_only: open && at === 'after', hours: { SOR: '09:00~15:20', KRX: '08:30~15:30', NXT: '08:00~08:50, 09:00~15:20, 15:30~20:00' }[venue] }];
+  }));
+  const fallback = at === 'after' ? (listed ? 'NXT' : null) : (listed ? 'SOR' : 'KRX');
+  return { default: fallback, nxt_listed: listed, trading_day: true, venues };
+}
+
+function venueHandler(plans) {
+  let index = 0;
+  return path => {
+    if (!path.startsWith('/api/orders/book?')) return undefined;
+    const plan = plans[Math.min(index, plans.length - 1)];
+    index += 1;
+    const venue = new URLSearchParams(path.split('?')[1]).get('venue') || plan.default || 'KRX';
+    const base = venue === 'NXT' ? book(70500) : book();
+    return { ...base, venue, venues: plan };
+  };
+}
+
+test('정규장에는 통합(SOR)이 기본이고, 시장을 바꾸면 그 시장 호가·실시간 구독으로 바꾸며 주문에 시장을 싣는다', async () => {
+  const s = setup(venueHandler([venuePlan()]));
+  await s.w.pfOpenBrokerOrder('005930', { quantity: 2 });
+  const buttons = () => [...s.el('Venues').querySelectorAll('[data-order-venue]')];
+  assert.deepEqual(buttons().map(b => [b.dataset.orderVenue, b.getAttribute('aria-pressed'), b.disabled]),
+    [['SOR', 'true', false], ['KRX', 'false', false], ['NXT', 'false', false]]);
+  assert.match(s.el('VenueNote').textContent, /통합\(SOR\) · 정규장 · KRX·NXT 중 유리한 시장/);
+  assert.deepEqual(s.watched.at(-1), ['acc-1', '005930', 'SOR']);
+  assert.ok(!s.calls.find(call => call.path.startsWith('/api/orders/book?')).path.includes('venue='), '처음에는 서버 기본 시장');
+
+  s.el('Venues').querySelector('[data-order-venue="NXT"]').click();
+  await s.flush();
+  await s.flush();
+  assert.match(s.calls.filter(call => call.path.startsWith('/api/orders/book?')).at(-1).path, /venue=NXT/);
+  assert.deepEqual(s.watched.at(-1), ['acc-1', '005930', 'NXT']);
+  assert.equal(s.el('Venues').querySelector('[aria-pressed="true"]').dataset.orderVenue, 'NXT');
+  assert.equal(s.el('Book').querySelector('[data-order-price]').dataset.orderPrice, '71500');  // NXT 호가
+  // 이전 시장(SOR)의 늦은 실시간 호가는 버린다.
+  s.w.dispatchEvent(new s.w.CustomEvent('vi:orderbook', { detail: { type: 'orderbook', code: '005930', venue: 'SOR', asks: [[1, 1]], bids: [] } }));
+  assert.equal(s.el('Book').querySelectorAll('tr').length, 20);
+  s.w.dispatchEvent(new s.w.CustomEvent('vi:orderbook', { detail: { type: 'orderbook', code: '005930', venue: 'NXT', asks: [[70600, 1]], bids: [[70500, 2]] } }));
+  assert.equal(s.el('Book').querySelectorAll('tr').length, 2);
+
+  s.input('Price', 70600);
+  s.el('Form').dispatchEvent(new s.w.Event('submit', { cancelable: true }));
+  assert.match(s.el('Confirm').textContent, /주문 시장 NXT 메인마켓/);
+  s.el('Submit').click();
+  await s.flush();
+  const body = JSON.parse(s.posts().find(call => call.path === '/api/orders').options.body);
+  assert.equal(body.venue, 'NXT');
+});
+
+test('NXT 애프터마켓은 지정가만 되고, 닫힌 시장은 고를 수 없다', async () => {
+  const s = setup(venueHandler([venuePlan({ at: 'after' })]));
+  await s.w.pfOpenBrokerOrder('005930', { quantity: 1 });
+  const market = s.el('Form').querySelector('input[value="market"]');
+  assert.equal(market.disabled, true);
+  assert.deepEqual([...s.el('Venues').querySelectorAll('[data-order-venue]')].map(b => [b.dataset.orderVenue, b.disabled]),
+    [['SOR', true], ['KRX', true], ['NXT', false]]);
+  assert.match(s.el('Venues').querySelector('[data-order-venue="KRX"]').title, /08:30~15:30/);
+  assert.match(s.el('VenueNote').textContent, /NXT · 애프터마켓 · 지정가만/);
+  // 다른 경로로 시장가가 골라져 있어도 확인 단계에서 막는다.
+  s.w.__pfOrderState.venues.venues.NXT.limit_only = true;
+  market.disabled = false;
+  market.checked = true;
+  s.el('Form').dispatchEvent(new s.w.Event('submit', { cancelable: true }));
+  assert.match(s.el('Status').textContent, /지정가만/);
+  assert.equal(s.el('Submit').hidden, true);
+});
+
+test('NXT에 없는 종목은 KRX만, 시간대가 바뀌면 기본 시장을 따라 실시간 구독을 옮긴다', async () => {
+  const unlisted = setup(venueHandler([venuePlan({ listed: false })]));
+  await unlisted.w.pfOpenBrokerOrder('069500');
+  assert.deepEqual([...unlisted.el('Venues').querySelectorAll('[data-order-venue]')].map(b => [b.dataset.orderVenue, b.disabled]),
+    [['SOR', true], ['KRX', false], ['NXT', true]]);
+  assert.match(unlisted.el('VenueNote').textContent, /NXT 미거래 종목/);
+  assert.match(unlisted.el('Venues').querySelector('[data-order-venue="NXT"]').title, /NXT에서 거래하지 않는/);
+
+  const krxAuction = { ...venuePlan(), default: 'KRX' };
+  const s = setup(venueHandler([venuePlan(), krxAuction]));
+  await s.w.pfOpenBrokerOrder('005930');
+  assert.deepEqual(s.watched.at(-1), ['acc-1', '005930', 'SOR']);
+  await s.w.pfOrderLoadBook();  // 다음 조회에서 서버 기본 시장이 KRX로 바뀌었다(15:20 장마감 동시호가).
+  assert.deepEqual(s.watched.at(-1), ['acc-1', '005930', 'KRX']);
+  assert.equal(s.el('Venues').querySelector('[aria-pressed="true"]').dataset.orderVenue, 'KRX');
+});
+
+test('오늘 주문에 주문 시장을 보여 준다', async () => {
+  const orders = [{ order_no: '5001', original_no: null, code: '005930', side: 'buy', quantity: 1, price: 70100, filled: 0, remaining: 1, source: 'hub', market: 'SOR' }];
+  const s = setup(path => (path.startsWith('/api/orders?') ? today(orders) : undefined));
+  await s.w.pfOpenBrokerOrder('005930');
+  await s.flush();
+  const headers = [...s.el('Today').querySelectorAll('th')].map(th => th.textContent);
+  const cells = [...s.el('Today').querySelectorAll('tbody td')].map(td => td.textContent);
+  assert.equal(cells[headers.indexOf('시장')], 'SOR');
 });

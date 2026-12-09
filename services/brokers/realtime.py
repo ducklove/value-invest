@@ -31,8 +31,9 @@ _coverage: dict[object, set[str]] = {}
 logger = logging.getLogger(__name__)
 _send_locks = namuh_ws._send_locks
 _subscribe = namuh_ws.subscribe
-# 주문 창의 실시간 호가(KRX). 국내 시세 소켓의 등록 한도 중 한 칸을 비워 둔다.
-BOOK_CHANNEL = "ob"
+# 주문 창의 실시간 호가(KRX ob · NXT nb · 통합 mb). 국내 시세 소켓의 등록 한도 중 한 칸을 비워 둔다.
+BOOK_CHANNEL = order_rules.VENUE_BOOK_CHANNEL["KRX"]
+BOOK_VENUE = {channel: venue for venue, channel in order_rules.VENUE_BOOK_CHANNEL.items()}
 BOOK_SLOTS = 1
 # 체결통보: 국내주식·주간 국내파생(d2), 야간 국내파생(dv).
 FILL_CHANNELS = frozenset({"d2", "dv"})
@@ -45,7 +46,10 @@ def _hub():
 
 @asynccontextmanager
 async def _book_feed(ws, cid, access, user, enabled):
-    """주문 창을 연 브라우저가 요청한 종목의 호가를 연결을 끊지 않고 등록·해제한다."""
+    """주문 창을 연 브라우저가 요청한 종목·시장의 호가를 연결을 끊지 않고 등록·해제한다.
+
+    books["current"]·["rejected"]는 (채널, 종목코드) 묶음이다. 같은 종목도 시장이 바뀌면 채널을 바꿔 다시 등록한다.
+    """
     books = {"current": set(), "pending": None, "rejected": set()}
     if not enabled:
         yield None
@@ -54,15 +58,16 @@ async def _book_feed(ws, cid, access, user, enabled):
     async def sync():
         try:
             while True:
-                wanted = set(sorted(_hub().book_codes(cid) - books["rejected"])[:BOOK_SLOTS])
-                for code in books["current"] - wanted:
-                    await namuh_ws._send(ws, cid, access, BOOK_CHANNEL, code, "2")
-                    books["current"].discard(code)
-                for code in wanted - books["current"]:
+                requested = {(order_rules.VENUE_BOOK_CHANNEL.get(venue, BOOK_CHANNEL), code) for code, venue in _hub().book_codes(cid)}
+                wanted = set(sorted(requested - books["rejected"])[:BOOK_SLOTS])
+                for channel, code in books["current"] - wanted:
+                    await namuh_ws._send(ws, cid, access, channel, code, "2")
+                    books["current"].discard((channel, code))
+                for channel, code in wanted - books["current"]:
                     # 보낸 뒤 대기 중 취소돼도 종료 때 반납하도록 먼저 기록한다.
-                    books["pending"] = code
-                    books["current"].add(code)
-                    await _subscribe(ws, cid, access, BOOK_CHANNEL, code)
+                    books["pending"] = (channel, code)
+                    books["current"].add((channel, code))
+                    await _subscribe(ws, cid, access, channel, code)
                 await asyncio.sleep(.5)
         except websockets.exceptions.ConnectionClosed:
             pass
@@ -75,8 +80,8 @@ async def _book_feed(ws, cid, access, user, enabled):
         await asyncio.gather(task, return_exceptions=True)
         try:
             async with asyncio.timeout(3):
-                for code in tuple(books["current"]):
-                    await namuh_ws._send(ws, cid, access, BOOK_CHANNEL, code, "2")
+                for channel, code in tuple(books["current"]):
+                    await namuh_ws._send(ws, cid, access, channel, code, "2")
         except (OSError, websockets.exceptions.WebSocketException, TimeoutError):
             pass
 
@@ -247,15 +252,17 @@ async def stream(user: str, cid: str, codes: list[str], environment: str, *, for
                     if "rsp_cd" in head:
                         body = message.get("body") or {}
                         channel = head.get("tr_cd") or (body.get("tr_cd") if isinstance(body, dict) else None)
-                        if channel == BOOK_CHANNEL:
-                            # 호가 등록 결과는 시세 연결 상태와 별개다. 거절된 종목은 이 연결에서 다시 요청하지 않는다.
+                        if channel in BOOK_VENUE:
+                            # 호가 등록 결과는 시세 연결 상태와 별개다. 거절된 종목·시장은 이 연결에서 다시 요청하지 않는다.
                             pending = books["pending"] if books else None
-                            if pending and str(head["rsp_cd"]) != "00000":
-                                books["rejected"].add(pending)
-                                books["current"].discard(pending)
-                                _hub().notify(user, {"type": "orderbook_status", "code": pending, "state": "unavailable"})
-                            elif pending:
-                                _hub().notify(user, {"type": "orderbook_status", "code": pending, "state": "live"})
+                            if pending and pending[0] == channel:
+                                status = {"type": "orderbook_status", "code": pending[1], "venue": BOOK_VENUE[channel]}
+                                if str(head["rsp_cd"]) != "00000":
+                                    books["rejected"].add(pending)
+                                    books["current"].discard(pending)
+                                    _hub().notify(user, {**status, "state": "unavailable"})
+                                else:
+                                    _hub().notify(user, {**status, "state": "live"})
                             continue
                         ack_code = str(head["rsp_cd"])
                         if ack_code != "00000":
@@ -306,11 +313,11 @@ async def stream(user: str, cid: str, codes: list[str], environment: str, *, for
                         if aid and head.get("tr_cd") in FILL_CHANNELS:
                             await _publish_fill(user, aid, environment, message.get("body"))
                         continue
-                    if head.get("tr_cd") == BOOK_CHANNEL:
+                    if head.get("tr_cd") in BOOK_VENUE:
                         body = message.get("body")
                         tick = order_rules.book_from_ws(body) if isinstance(body, dict) and books else None
-                        if tick and tick["code"] in books["current"]:
-                            _hub().notify(user, {"type": "orderbook", **tick})
+                        if tick and (head["tr_cd"], tick["code"]) in books["current"]:
+                            _hub().notify(user, {"type": "orderbook", "venue": BOOK_VENUE[head["tr_cd"]], **tick})
                         continue
                     if foreign:
                         body = message.get("body")

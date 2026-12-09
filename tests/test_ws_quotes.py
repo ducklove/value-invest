@@ -118,3 +118,20 @@ def test_connection_diagnostics_requires_admin(monkeypatch,user,status):
     app, _ = setup_app(monkeypatch,user)
     with TestClient(app) as client:
         assert client.get('/api/realtime/status').status_code == status
+
+
+def test_order_window_watches_the_requested_venue_book(monkeypatch):
+    app, hub = setup_app(monkeypatch, {'google_sub': 'owner'})
+    monkeypatch.setattr(ws_quotes.stock_orders, 'link', AsyncMock(return_value={'credential_id': 'cid'}))
+    with TestClient(app) as client, client.websocket_connect('/ws/quotes') as socket:
+        receive_type(socket, 'ws_status')
+        socket.send_json({'action': 'orderbook', 'account_id': 'acc', 'code': '005930', 'venue': 'nxt'})
+        status = receive_type(socket, 'orderbook_status')
+        assert (status['venue'], status['state']) == ('NXT', 'requested')
+        assert hub.book_codes('cid') == {('005930', 'NXT')}
+        socket.send_json({'action': 'orderbook', 'account_id': 'acc', 'code': '005930'})  # 예전 화면: 시장 없음 → KRX
+        assert receive_type(socket, 'orderbook_status')['venue'] == 'KRX'
+        assert hub.book_codes('cid') == {('005930', 'KRX')}
+        socket.send_json({'action': 'orderbook', 'account_id': 'acc', 'code': '005930', 'venue': 'ECN'})
+        assert receive_type(socket, 'orderbook_status')['state'] == 'unavailable'
+        assert hub.book_codes('cid') == set()

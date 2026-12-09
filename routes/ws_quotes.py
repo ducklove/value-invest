@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisco
 
 from core.config import get_settings
 from core.deps import get_current_user
+from domain import stock_orders as order_rules
 from repositories.broker_secrets import BrokerError
 from services.brokers import stock_orders
 from services.realtime.allocation import sanitize
@@ -91,18 +92,21 @@ async def ws_quotes(websocket: WebSocket):
                 # Cached frontends may still send these; they cannot evict another browser.
                 await send({**status(), "type": "ws_status", "active": True, "forbidden": False})
             elif action == "orderbook":
-                # 주문 창의 실시간 호가. 본인 NH 주식 계좌의 키로만 구독한다.
+                # 주문 창의 실시간 호가(시장별: KRX ob · NXT nb · SOR 통합 mb). 본인 NH 주식 계좌의 키로만 구독한다.
                 code = str(message.get("code") or "").strip().upper()
+                venue = str(message.get("venue") or "KRX").strip().upper()
                 if not client.user or not code:
                     hub.watch_book(client, None, None)
                     continue
                 try:
+                    if venue not in order_rules.VENUES:
+                        raise BrokerError("unknown venue")
                     target = await stock_orders.link(client.user, str(message.get("account_id") or ""))
-                    hub.watch_book(client, target["credential_id"], stock_orders._check_code(code))
-                    await send({"type": "orderbook_status", "code": code, "state": "requested"})
+                    hub.watch_book(client, target["credential_id"], stock_orders._check_code(code), venue)
+                    await send({"type": "orderbook_status", "code": code, "venue": venue, "state": "requested"})
                 except BrokerError:
                     hub.watch_book(client, None, None)
-                    await send({"type": "orderbook_status", "code": code, "state": "unavailable"})
+                    await send({"type": "orderbook_status", "code": code, "venue": venue, "state": "unavailable"})
             elif action == "release":
                 hub.subscribe(client, {})
                 await send({**status(), "type": "ws_status", "active": True, "released": True})

@@ -212,11 +212,13 @@ test('체결·호가 메시지는 window 이벤트로 넘기고, 주문 창 호�
   const {qm, MockWebSocket, w} = createHarness();
   const seen = [];
   for (const type of ['fill', 'orderbook', 'orderbook_status']) w.addEventListener(`vi:${type}`, event => seen.push([type, event.detail.code]));
-  assert.equal(qm.watchOrderbook('acc-1', '005930'), false);  // 연결 전에는 보관만 한다.
+  assert.equal(qm.watchOrderbook('acc-1', '005930', 'NXT'), false);  // 연결 전에는 보관만 한다.
   qm.connect();
   const ws = MockWebSocket.instances[0];
   ws.onopen();
-  assert.deepEqual(ws.sent.find(message => message.action === 'orderbook'), {action:'orderbook', account_id:'acc-1', code:'005930'});
+  assert.deepEqual(ws.sent.find(message => message.action === 'orderbook'), {action:'orderbook', account_id:'acc-1', code:'005930', venue:'NXT'});
+  qm.watchOrderbook('acc-1', '005930');  // 시장을 안 주면 KRX
+  assert.deepEqual(ws.sent.at(-1), {action:'orderbook', account_id:'acc-1', code:'005930', venue:'KRX'});
   ws.onmessage({data: JSON.stringify({type:'fill', id:'f1', code:'005930'})});
   ws.onmessage({data: JSON.stringify({type:'orderbook', code:'005930', asks:[[70100, 5]], bids:[]})});
   ws.onmessage({data: JSON.stringify({type:'orderbook_status', code:'005930', state:'live'})});

@@ -41,7 +41,7 @@ class Client:
     pending: dict = field(default_factory=dict)
     wake: asyncio.Event = field(default_factory=asyncio.Event)
     plan: dict = field(default_factory=dict)
-    book: tuple[str, str] | None = None  # (NH credential id, stock code) while an order window is open
+    book: tuple[str, str, str] | None = None  # (NH credential id, stock code, venue) while an order window is open
 
     def put(self, message):
         # Prices and order books coalesce per symbol. Fills never coalesce: each one is a separate event.
@@ -120,18 +120,20 @@ class QuoteHub:
         for client in self.clients:
             if client.user != user:
                 continue
-            if message.get("type") == "orderbook" and (not client.book or client.book[1] != message.get("code")):
+            if message.get("type") == "orderbook" and (not client.book or client.book[1:] != (message.get("code"), message.get("venue", "KRX"))):
                 continue
             client.put(message)
 
-    def watch_book(self, client, cid, code):
-        """One order book per browser. The NH socket of that key subscribes while any browser watches."""
-        client.book = (cid, code) if cid and code else None
-        if not client.book:
-            client.pending.pop(("orderbook", code), None)
+    def watch_book(self, client, cid, code, venue="KRX"):
+        """One order book per browser and venue (SOR·KRX·NXT). The NH socket of that key subscribes while any browser watches."""
+        previous = client.book
+        client.book = (cid, code, venue or "KRX") if cid and code else None
+        if previous and previous != client.book:
+            client.pending.pop(("orderbook", previous[1]), None)
 
     def book_codes(self, cid):
-        return {client.book[1] for client in self.clients if client.book and client.book[0] == cid}
+        """{(code, venue)} watched through this NH key."""
+        return {client.book[1:] for client in self.clients if client.book and client.book[0] == cid}
 
     def quote(self, user, code):
         candidates = [self.cache.get((None, code)), self.cache.get((user, code))]
