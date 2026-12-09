@@ -776,18 +776,17 @@ async def _switch_holding_pairs(code: str) -> list[dict[str, Any]]:
                     continue
                 raw_shares = sub.get("sharesHeld") if "sharesHeld" in sub else sub.get("shares")
                 shares = _pos_num(raw_shares)
-                if shares is None:
-                    continue
                 seen_subs.add(sub_code)
                 subsidiaries.append({
                     "code": sub_code,
                     "name": str(sub.get("name") or sub_code).strip(),
                     "shares": shares,
                 })
-        if not subsidiaries:
+        candidates = [s for s in subsidiaries if s["shares"] is not None]
+        if not candidates:
             continue
 
-        matched_subs = subsidiaries if code == holding_code else [s for s in subsidiaries if s["code"] == code]
+        matched_subs = candidates if code == holding_code else [s for s in candidates if s["code"] == code]
         for sub in matched_subs:
             pairs.append({
                 "pair_kind": "holding_nav",

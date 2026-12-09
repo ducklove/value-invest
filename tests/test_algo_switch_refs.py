@@ -99,7 +99,9 @@ class AlgoSwitchRefsTests(unittest.IsolatedAsyncioTestCase):
             holding_pairs[0]["subsidiary"],
             {"code": "000660", "name": "SK하이닉스", "shares": 50.0},
         )
-        # Missing/zero/negative shares subsidiaries are skipped from pairs and meta.
+        # Missing/zero/negative shares subsidiaries are skipped as pair candidates,
+        # but kept in meta['subsidiaries'] with shares=None so pair_inputs refuses
+        # instead of silently computing a too-low NAV.
         self.assertEqual(
             holding_pairs[0]["meta"],
             {
@@ -109,9 +111,29 @@ class AlgoSwitchRefsTests(unittest.IsolatedAsyncioTestCase):
                 "subsidiaries": [
                     {"code": "000660", "name": "SK하이닉스", "shares": 50.0},
                     {"code": "096770", "name": "SK이노베이션", "shares": 100.0},
+                    {"code": "111111", "name": "지분없음자회사", "shares": None},
+                    {"code": "222222", "name": "음수지분자회사", "shares": None},
+                    {"code": "333333", "name": "누락지분자회사", "shares": None},
                 ],
             },
         )
+
+        # pair_inputs for any other subsidiary of that holding company must refuse (live: False).
+        book_mock = AsyncMock(return_value={"price": 100_000.0})
+        with patch.object(stock_orders, "book", book_mock):
+            for pair in holding_pairs:
+                res = await refs.pair_inputs("u1", "acc1", pair)
+                self.assertFalse(res["live"])
+                self.assertIn("자회사 보유주식수 정보가 올바르지 않습니다", res["error"])
+                self.assertIn("111111", res["error"])
+                self.assertIn("222222", res["error"])
+                self.assertIn("333333", res["error"])
+                for num_field in (
+                    "holding_price", "sub_price", "sub_shares", "others_value",
+                    "float_shares", "nav", "weight_pct", "metric",
+                ):
+                    self.assertIsNone(res[num_field])
+        self.assertEqual(book_mock.await_count, 0)
 
         # Skipped subsidiaries queried directly return [].
         with p1, p2:
