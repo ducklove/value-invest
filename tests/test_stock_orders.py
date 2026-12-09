@@ -376,9 +376,17 @@ class OrderApiTests(StockOrderBase):
                 self.assertEqual((await client.get("/api/orders/accounts")).status_code, 401)
                 self.assertEqual((await client.post("/api/orders", json=self.request())).status_code, 401)
             with patch("core.deps.get_current_user", AsyncMock(return_value={"google_sub": "u1"})):
-                self.assertEqual((await client.get("/api/orders/notify-settings")).json(), {"popup": True, "sound": True, "external": True})
+                self.assertEqual(
+                    (await client.get("/api/orders/notify-settings")).json(),
+                    {"popup": True, "sound": True, "external": True, "suggest": True},
+                )
                 changed = await client.put("/api/orders/notify-settings", json={"sound": False}, headers={"X-Requested-With": "fetch"})
-                self.assertEqual(changed.json(), {"popup": True, "sound": False, "external": True})
+                self.assertEqual(changed.json(), {"popup": True, "sound": False, "external": True, "suggest": True})
+                suggest_off = await client.put("/api/orders/notify-settings", json={"suggest": False}, headers={"X-Requested-With": "fetch"})
+                self.assertEqual(suggest_off.json(), {"popup": True, "sound": False, "external": True, "suggest": False})
+                self.assertFalse((await client.get("/api/orders/notify-settings")).json()["suggest"])
+                suggest_on = await client.put("/api/orders/notify-settings", json={"suggest": True}, headers={"X-Requested-With": "fetch"})
+                self.assertTrue(suggest_on.json()["suggest"])
                 missing_env = await client.post("/api/orders", json={**self.request(), "environment": None}, headers={"X-Requested-With": "fetch"})
                 self.assertEqual(missing_env.status_code, 422)
                 placed = await client.post("/api/orders", json={**self.request(), "account_id": self.aid}, headers={"X-Requested-With": "fetch"})

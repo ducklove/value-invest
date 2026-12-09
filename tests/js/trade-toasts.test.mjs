@@ -135,18 +135,24 @@ test('소리는 첫 조작 뒤에만, 같은 체결은 한 탭만 낸다', async
 
 test('🔔 알림 창의 체결 알림 설정은 현재 값을 보여 주고 바꾸면 바로 저장한다', async () => {
   const alertsScript = readFileSync(new URL('../../static/js/portfolio-alerts.js', import.meta.url), 'utf8');
-  const s = setup({ settings: { popup: true, sound: true, external: false } });
+  const s = setup({ settings: { popup: true, sound: true, external: false, suggest: true } });
   s.w.document.body.insertAdjacentHTML('beforeend', '<div id="pfAlertTradeToasts"></div>');
   s.w.eval(alertsScript);
   await s.w.pfAlertsLoadTradeToasts();
   const box = key => s.w.document.querySelector(`[data-trade-toast="${key}"]`);
-  assert.deepEqual(['popup', 'sound', 'external'].map(key => box(key).checked), [true, true, false]);
+  assert.deepEqual(['popup', 'sound', 'external', 'suggest'].map(key => box(key).checked), [true, true, false, true]);
+  assert.match(box('suggest').closest('label').textContent, /분할 주문·교체 매매 제안 \(텔레그램\)/);
   box('sound').checked = false;
   box('sound').dispatchEvent(new s.w.Event('change', { bubbles: true }));
   await s.clock.tick(0);
   const put = s.calls.find(call => call.options.method === 'PUT');
   assert.deepEqual(JSON.parse(put.options.body), { sound: false });
   assert.equal(s.w.document.getElementById('pfAlertTradeToastStatus').textContent, '저장했습니다.');
+  // 분할 주문·교체 매매 제안 토글도 같은 설정 API로 왕복 저장한다.
+  box('suggest').checked = false;
+  box('suggest').dispatchEvent(new s.w.Event('change', { bubbles: true }));
+  await s.clock.tick(0);
+  assert.deepEqual(JSON.parse(s.calls.at(-1).options.body), { suggest: false });
   // 저장한 값이 팝업 동작에 바로 반영된다.
   s.w.dispatchEvent(new s.w.Event('pointerdown'));
   await s.emit(s.fill({ id: 'after-save' }));

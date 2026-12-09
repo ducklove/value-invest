@@ -396,3 +396,59 @@ class DispatchRefTests(TelegramBotTestBase):
         # 기존 테스트처럼 send_message 를 목으로 바꿔도 종목 알림 발송 수는 그대로.
         with patch.object(telegram, "send_message", new=AsyncMock(return_value=True)):
             self.assertEqual(await channels.dispatch("u1", "가격 알림", stock_code="000660"), 1)
+
+
+def _cb(data, *, chat_id=CHAT, chat_type="private", sender_id=None, is_bot=False, message_id=700, cb_id="cbq-1"):
+    return {
+        "update_id": 2,
+        "callback_query": {
+            "id": cb_id,
+            "from": {"id": int(sender_id if sender_id is not None else chat_id), "is_bot": is_bot},
+            "message": {"message_id": message_id, "chat": {"id": int(chat_id), "type": chat_type}},
+            "data": data,
+        },
+    }
+
+
+class CallbackQueryTests(TelegramBotTestBase):
+    async def test_get_updates_requests_callback_query(self):
+        class FakeResp:
+            status_code = 200
+
+            def json(self):
+                return {"ok": True, "result": []}
+
+        post = AsyncMock(return_value=FakeResp())
+        client = type("C", (), {"post": post})()
+        with patch.object(telegram, "get_http_client", new=AsyncMock(return_value=client)):
+            await telegram.get_updates(TOKEN, offset=1, timeout=5)
+        payload = post.await_args.kwargs["json"]
+        self.assertIn("message", payload["allowed_updates"])
+        self.assertIn("callback_query", payload["allowed_updates"])
+
+    async def test_callback_security_rejects_unregistered_group_bot_mismatched_and_ambiguous(self):
+        answer = AsyncMock(return_value=True)
+        with patch.object(telegram, "answer_callback_query", new=answer):
+            self.assertEqual(await self.handle(_cb("sg:1:q1", chat_id="777")), "ignored:unregistered")
+            self.assertEqual(await self.handle(_cb("sg:1:q1", chat_type="group")), "ignored:not_private")
+            self.assertEqual(await self.handle(_cb("sg:1:q1", is_bot=True)), "ignored:bot")
+            self.assertEqual(await self.handle(_cb("sg:1:q1", sender_id=999)), "ignored:bot")
+            # 여러 계정에 연결된 채팅도 거부
+            await notifications_repo.upsert_notification_channel(
+                "u2", "telegram", config={"bot_token": TOKEN, "chat_id": CHAT}, enabled=True, verified=True,
+            )
+            self.assertEqual(await self.handle(_cb("sg:1:q1")), "ignored:ambiguous")
+        self.assertEqual(answer.await_count, 5)
+
+    async def test_callback_routes_suggestion_prefix_for_verified_owner(self):
+        with patch("services.brokers.algo_suggestions.handle_callback", new=AsyncMock(return_value="suggest:accepted")) as h:
+            outcome = await self.handle(_cb("sg:42:q1", message_id=777, cb_id="cb-42"))
+        self.assertEqual(outcome, "suggest:accepted")
+        h.assert_awaited_once_with("u1", TOKEN, CHAT, "cb-42", "sg:42:q1", message_id=777)
+
+    async def test_unknown_callback_data_is_answered_and_ignored(self):
+        answer = AsyncMock(return_value=True)
+        with patch.object(telegram, "answer_callback_query", new=answer):
+            outcome = await self.handle(_cb("other:1"))
+        self.assertEqual(outcome, "ignored:unknown_callback")
+        answer.assert_awaited_once_with(TOKEN, "cbq-1")

@@ -89,7 +89,13 @@ async def get_recent_chat_id(token: str) -> tuple[str, str] | None:
 
 
 async def send_message(
-    token: str, chat_id, text: str, *, parse_mode: str | None = None, sent_ids: list[int] | None = None
+    token: str,
+    chat_id,
+    text: str,
+    *,
+    parse_mode: str | None = None,
+    sent_ids: list[int] | None = None,
+    reply_markup: dict | None = None,
 ) -> bool:
     """Send a plain-text message via a specific bot token. Never raises.
 
@@ -97,9 +103,11 @@ async def send_message(
     """
     if not token or chat_id in (None, ""):
         return False
-    payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    payload: dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
     if parse_mode:
         payload["parse_mode"] = parse_mode
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
     try:
         result = await _api(token, "sendMessage", payload)
         if sent_ids is not None and isinstance(result, dict) and isinstance(result.get("message_id"), int):
@@ -127,7 +135,7 @@ async def get_updates(token: str, *, offset: int | None, timeout: int = 25) -> l
     """long polling getUpdates. 실패는 :class:`TelegramApiError`/httpx 오류로 올린다."""
     if not token:
         raise ExternalServiceError("telegram bot token missing")
-    payload: dict = {"timeout": int(timeout), "allowed_updates": ["message"]}
+    payload: dict = {"timeout": int(timeout), "allowed_updates": ["message", "callback_query"]}
     if offset is not None:
         payload["offset"] = int(offset)
     client = await get_http_client("telegram_poll")
@@ -151,7 +159,12 @@ async def get_updates(token: str, *, offset: int | None, timeout: int = 25) -> l
 
 
 async def send_message_get_id(
-    token: str, chat_id, text: str, *, reply_to_message_id: int | None = None
+    token: str,
+    chat_id,
+    text: str,
+    *,
+    reply_to_message_id: int | None = None,
+    reply_markup: dict | None = None,
 ) -> int | None:
     """sendMessage 후 보낸 메시지의 message_id. 실패 시 None, 보냈지만 id 를 못 받으면 0.
 
@@ -161,6 +174,8 @@ async def send_message_get_id(
     payload: dict = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
     if reply_to_message_id is not None:
         payload["reply_parameters"] = {"message_id": int(reply_to_message_id), "allow_sending_without_reply": True}
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
     try:
         result = await _api(token, "sendMessage", payload)
     except _TELEGRAM_ERRORS as exc:
@@ -168,6 +183,52 @@ async def send_message_get_id(
         return None
     message_id = result.get("message_id") if isinstance(result, dict) else None
     return message_id if isinstance(message_id, int) else 0
+
+
+async def answer_callback_query(
+    token: str,
+    callback_query_id: str,
+    *,
+    text: str | None = None,
+    show_alert: bool = False,
+) -> bool:
+    """콜백 버튼 응답(answerCallbackQuery). Never raises."""
+    if not token or not callback_query_id:
+        return False
+    payload: dict = {"callback_query_id": str(callback_query_id)}
+    if text:
+        payload["text"] = str(text)[:200]
+    if show_alert:
+        payload["show_alert"] = True
+    try:
+        await _api(token, "answerCallbackQuery", payload)
+        return True
+    except _TELEGRAM_ERRORS as exc:
+        logger.warning("telegram answerCallbackQuery failed: %s", exc)
+        return False
+
+
+async def edit_message_reply_markup(
+    token: str,
+    chat_id,
+    message_id: int,
+    *,
+    reply_markup: dict | None = None,
+) -> bool:
+    """보낸 메시지의 인라인 키보드를 바꾸거나 없앤다(editMessageReplyMarkup). Never raises."""
+    if not token or chat_id in (None, "") or not message_id:
+        return False
+    payload: dict = {
+        "chat_id": chat_id,
+        "message_id": int(message_id),
+        "reply_markup": reply_markup if reply_markup is not None else {"inline_keyboard": []},
+    }
+    try:
+        await _api(token, "editMessageReplyMarkup", payload)
+        return True
+    except _TELEGRAM_ERRORS as exc:
+        logger.warning("telegram editMessageReplyMarkup failed: %s", exc)
+        return False
 
 
 # 수신 루프가 본 "등록되지 않은 개인 채팅" — 루프가 offset 을 전진시키면 채널 연결의

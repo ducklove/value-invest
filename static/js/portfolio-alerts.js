@@ -60,6 +60,7 @@ async function pfAlertsLoadTradeToasts() {
     + box('popup', '체결 팝업 표시')
     + box('sound', '체결 소리')
     + box('external', 'MTS·HTS 등 외부에서 낸 주문의 체결도 알리기')
+    + box('suggest', '분할 주문·교체 매매 제안 (텔레그램)')
     + '<p class="pf-alert-hint" id="pfAlertTradeToastStatus" role="status"></p>';
   if (!el.dataset.bound) {
     el.dataset.bound = '1';

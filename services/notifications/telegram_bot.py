@@ -305,8 +305,58 @@ async def _reply(token: str, chat_id: str, text: str, reply_to: int | None, *,
         await telegram_refs.remember(google_sub, token, chat_id, message_id, stock_code)
 
 
+async def _handle_callback_query(token: str, chats: dict[str, set[str]], cb: dict) -> str:
+    """인라인 버튼 콜백 처리 — 메시지와 같은 보안 규칙을 적용한다."""
+    cb_id = str(cb.get("id") or "")
+    msg = cb.get("message") if isinstance(cb.get("message"), dict) else {}
+    chat = msg.get("chat") if isinstance(msg.get("chat"), dict) else {}
+    sender = cb.get("from") if isinstance(cb.get("from"), dict) else {}
+    if chat.get("type") != "private":
+        logger.info("telegram bot ignored callback: non-private chat type=%s", chat.get("type"))
+        await telegram.answer_callback_query(token, cb_id)
+        return "ignored:not_private"
+    if sender.get("is_bot") or sender.get("id") is None or str(sender.get("id")) != str(chat.get("id")):
+        logger.info("telegram bot ignored callback: sender is a bot or mismatched")
+        await telegram.answer_callback_query(token, cb_id)
+        return "ignored:bot"
+    chat_id = str(chat.get("id"))
+    subs = chats.get(chat_id)
+    if not subs:
+        logger.info("telegram bot ignored callback: unregistered private chat")
+        await telegram.answer_callback_query(token, cb_id)
+        return "ignored:unregistered"
+    message_id = msg.get("message_id") if isinstance(msg.get("message_id"), int) else None
+    if len(subs) != 1:
+        await telegram.answer_callback_query(token, cb_id, text="여러 계정에 연결된 채팅입니다.")
+        await _reply(
+            token,
+            chat_id,
+            "이 채팅이 여러 계정에 연결돼 있어 처리하지 않았어요. 허브 알림 설정에서 한 계정만 연결해 주세요.",
+            message_id,
+        )
+        return "ignored:ambiguous"
+    google_sub = next(iter(subs))
+    data = str(cb.get("data") or "")
+    if data.startswith("sg:"):
+        from services.brokers import algo_suggestions
+
+        return await algo_suggestions.handle_callback(
+            google_sub,
+            token,
+            chat_id,
+            cb_id,
+            data,
+            message_id=message_id,
+        )
+    await telegram.answer_callback_query(token, cb_id)
+    return "ignored:unknown_callback"
+
+
 async def handle_update(token: str, chats: dict[str, set[str]], update: dict) -> str:
     """업데이트 하나를 처리하고 결과 태그를 돌려준다(테스트·로그용, 본문 미포함)."""
+    cb = update.get("callback_query")
+    if isinstance(cb, dict):
+        return await _handle_callback_query(token, chats, cb)
     msg = update.get("message")
     if not isinstance(msg, dict):
         return "ignored:no_message"
@@ -404,7 +454,14 @@ _BACKLOG_SKIP_MAX_PAGES = 50
 
 async def _notify_failure(token: str, key: str, update: dict) -> None:
     """처리 실패(offset 은 이미 전진)를 등록된 주인에게만 한 번 알린다 — 메모가 조용히 사라지지 않게."""
-    msg = update.get("message") if isinstance(update.get("message"), dict) else {}
+    cb = update.get("callback_query") if isinstance(update.get("callback_query"), dict) else None
+    if cb is not None:
+        cb_id = str(cb.get("id") or "")
+        if cb_id:
+            await telegram.answer_callback_query(token, cb_id, text="처리 중 오류가 났습니다.")
+        msg = cb.get("message") if isinstance(cb.get("message"), dict) else {}
+    else:
+        msg = update.get("message") if isinstance(update.get("message"), dict) else {}
     chat = msg.get("chat") if isinstance(msg.get("chat"), dict) else {}
     chat_id = str(chat.get("id") or "")
     try:
@@ -413,7 +470,12 @@ async def _notify_failure(token: str, key: str, update: dict) -> None:
         return
     if chat.get("type") != "private" or len(chats.get(chat_id) or ()) != 1:
         return
-    await telegram.send_message(token, chat_id, "처리 중 오류가 나서 저장하지 못했어요. 잠시 뒤 다시 보내 주세요.")
+    text = (
+        "요청을 처리하지 못했어요. 잠시 뒤 다시 확인해 주세요."
+        if cb is not None
+        else "처리 중 오류가 나서 저장하지 못했어요. 잠시 뒤 다시 보내 주세요."
+    )
+    await telegram.send_message(token, chat_id, text)
 
 
 async def poll_once(key: str, target: dict, offset: int | None, *, timeout: int = POLL_TIMEOUT_S) -> int | None:
