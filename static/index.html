@@ -1518,28 +1518,83 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
     </section>
     <form id="pfOrderForm" class="pf-order-form" novalidate>
       <fieldset id="pfOrderFields" class="pf-order-fields">
+        <div id="pfOrderModes" class="pf-order-modes" role="group" aria-label="주문 방식" hidden>
+          <button type="button" data-order-mode="normal" aria-pressed="true">일반 주문</button>
+          <button type="button" data-order-mode="algo" aria-pressed="false">분할 주문</button>
+        </div>
         <div id="pfOrderSides" class="pf-order-sides"><button type="button" data-order-side="buy" aria-pressed="true">매수</button><button type="button" data-order-side="sell" aria-pressed="false">매도</button></div>
-        <div id="pfOrderVenues" class="pf-order-venues" role="group" aria-label="주문 시장"></div>
-        <p id="pfOrderVenueNote" class="pf-trade-help pf-order-venue-note" aria-live="polite"></p>
-        <fieldset class="pf-order-types"><legend class="sr-only">주문 종류</legend>
-          <label><input type="radio" name="pfOrderType" value="limit" checked> 지정가</label>
-          <label><input type="radio" name="pfOrderType" value="market"> 시장가</label>
-        </fieldset>
-        <label id="pfOrderPriceLabel" class="pf-order-input">가격 (원)
-          <span class="pf-order-stepper"><button type="button" data-order-step="-1" aria-label="한 호가 내리기">−</button><input id="pfOrderPrice" type="number" min="1" step="any" inputmode="numeric" autocomplete="off"><button type="button" data-order-step="1" aria-label="한 호가 올리기">+</button></span>
-        </label>
-        <label class="pf-order-input">수량 (주)
-          <span class="pf-order-stepper"><input id="pfOrderQuantity" type="number" min="1" step="1" inputmode="numeric" autocomplete="off"><button type="button" id="pfOrderMax">최대</button></span>
-        </label>
-        <p id="pfOrderCapacity" class="pf-trade-help" aria-live="polite"></p>
-        <p class="pf-order-amount-line">주문 금액 <output id="pfOrderAmount" class="pf-order-amount"></output></p>
-        <button type="submit" id="pfOrderReview" class="pf-add-btn pf-order-review">매수 주문 확인</button>
+        <div id="pfOrderNormalFields" class="pf-order-mode-panel">
+          <div id="pfOrderVenues" class="pf-order-venues" role="group" aria-label="주문 시장"></div>
+          <p id="pfOrderVenueNote" class="pf-trade-help pf-order-venue-note" aria-live="polite"></p>
+          <fieldset class="pf-order-types"><legend class="sr-only">주문 종류</legend>
+            <label><input type="radio" name="pfOrderType" value="limit" checked> 지정가</label>
+            <label><input type="radio" name="pfOrderType" value="market"> 시장가</label>
+          </fieldset>
+          <label id="pfOrderPriceLabel" class="pf-order-input">가격 (원)
+            <span class="pf-order-stepper"><button type="button" data-order-step="-1" aria-label="한 호가 내리기">−</button><input id="pfOrderPrice" type="number" min="1" step="any" inputmode="numeric" autocomplete="off"><button type="button" data-order-step="1" aria-label="한 호가 올리기">+</button></span>
+          </label>
+          <label class="pf-order-input">수량 (주)
+            <span class="pf-order-stepper"><input id="pfOrderQuantity" type="number" min="1" step="1" inputmode="numeric" autocomplete="off"><button type="button" id="pfOrderMax">최대</button></span>
+          </label>
+          <p id="pfOrderCapacity" class="pf-trade-help" aria-live="polite"></p>
+          <p class="pf-order-amount-line">주문 금액 <output id="pfOrderAmount" class="pf-order-amount"></output></p>
+          <button type="submit" id="pfOrderReview" class="pf-add-btn pf-order-review">매수 주문 확인</button>
+        </div>
+        <div id="pfOrderAlgoFields" class="pf-order-mode-panel pf-algo-fields" hidden>
+          <label class="pf-order-input">목표 수량 (주)
+            <span class="pf-order-stepper"><input id="pfOrderAlgoQty" type="number" min="1" step="1" inputmode="numeric" autocomplete="off"><button type="button" id="pfOrderAlgoMax">최대</button></span>
+          </label>
+          <p id="pfOrderAlgoCapacity" class="pf-trade-help" aria-live="polite"></p>
+          <div class="pf-algo-group">
+            <span class="pf-algo-label">기간</span>
+            <div id="pfOrderAlgoDays" class="pf-algo-days" role="group" aria-label="분할 기간">
+              <button type="button" data-algo-days="1" aria-pressed="false">오늘</button>
+              <button type="button" data-algo-days="3" aria-pressed="false">3일</button>
+              <button type="button" data-algo-days="5" aria-pressed="true">1주</button>
+              <button type="button" data-algo-days="10" aria-pressed="false">2주</button>
+            </div>
+            <p id="pfOrderAlgoPeriodNote" class="pf-trade-help pf-algo-note"></p>
+          </div>
+          <div class="pf-algo-group">
+            <span class="pf-algo-label">가격 한도</span>
+            <div id="pfOrderAlgoKinds" class="pf-algo-kinds" role="radiogroup" aria-label="가격 한도 종류"></div>
+            <div id="pfOrderAlgoKindDetail" class="pf-algo-kind-detail" hidden>
+              <label id="pfOrderAlgoParamWrap" class="pf-order-input"><span id="pfOrderAlgoParamLabel">가격(원)</span>
+                <input id="pfOrderAlgoParam" type="number" step="any" inputmode="decimal" autocomplete="off">
+              </label>
+              <p id="pfOrderAlgoRef" class="pf-trade-help pf-algo-ref"></p>
+              <p id="pfOrderAlgoLimit" class="pf-algo-limit-line" aria-live="polite"></p>
+              <div id="pfOrderAlgoBand" class="pf-algo-band" hidden></div>
+            </div>
+          </div>
+          <fieldset id="pfOrderAlgoSpeeds" class="pf-algo-speeds"><legend class="pf-algo-label">속도</legend>
+            <label class="pf-algo-speed-opt"><input type="radio" name="pfOrderAlgoSpeed" value="patient" checked><span><strong>느긋</strong><small>1호가에 걸어 두고 5분 넘게 안 채워질 때만 조정</small></span></label>
+            <label class="pf-algo-speed-opt"><input type="radio" name="pfOrderAlgoSpeed" value="normal"><span><strong>보통</strong><small>60초마다 호가를 따라가고 늦으면 상대 1호가 체결</small></span></label>
+          </fieldset>
+          <details id="pfOrderAlgoAdvanced" class="pf-algo-advanced">
+            <summary>고급 <span id="pfOrderAlgoModeTag" class="pf-algo-mode-tag"></span></summary>
+            <div class="pf-algo-advanced-body">
+              <label class="pf-order-input">거래량 참여 상한 (%)
+                <input id="pfOrderAlgoParticipation" type="number" min="0.1" max="100" step="0.5" value="5" inputmode="decimal" autocomplete="off">
+              </label>
+              <label class="pf-algo-check"><input id="pfOrderAlgoVwap" type="checkbox" checked> VWAP 가드 (당일 평균가 초과 매수·미만 매도 금지)</label>
+              <label class="pf-order-input">총 금액 상한 (원, 선택)
+                <input id="pfOrderAlgoMaxAmount" type="number" min="1000" step="1000" inputmode="numeric" autocomplete="off" placeholder="제한 없음">
+              </label>
+              <label class="pf-algo-check"><input id="pfOrderAlgoDryRun" type="checkbox" checked> 연습 모드 (주문 전송 없이 기록만)</label>
+            </div>
+          </details>
+          <button type="submit" id="pfOrderAlgoReview" class="pf-add-btn pf-order-review">분할 매수 확인</button>
+        </div>
       </fieldset>
     </form>
   </div>
   <div id="pfOrderConfirm" class="pf-trade-preview pf-order-confirm" aria-live="polite"></div>
   <button type="button" id="pfOrderSubmit" class="pf-add-btn pf-order-submit" hidden>주문 전송</button>
   <section id="pfOrderToday" class="pf-order-today" aria-label="오늘 주문"></section>
+  <div id="pfOrderAlgoConfirm" class="pf-trade-preview pf-order-confirm pf-algo-confirm" aria-live="polite" hidden></div>
+  <button type="button" id="pfOrderAlgoSubmit" class="pf-add-btn pf-order-submit" hidden>분할 주문 시작</button>
+  <section id="pfOrderAlgoList" class="pf-order-today pf-algo-list" aria-label="분할 주문 현황" hidden></section>
 </dialog>
 <dialog id="pfOrderKeysDialog" class="pf-trade-dialog pf-order-keys-dialog" aria-labelledby="pfOrderKeysTitle">
   <div class="pf-trade-header"><h2 id="pfOrderKeysTitle">주문 API 키</h2><button type="button" id="pfOrderKeysClose" aria-label="주문 API 키 닫기">×</button></div>
@@ -1560,6 +1615,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
   </details>
 </dialog>
 <script type="application/x-feature-script" data-feature="order" data-src="./js/portfolio-broker-order.js"></script>
+<script type="application/x-feature-script" data-feature="order" data-src="./js/portfolio-algo-order.js"></script>
 <dialog id="pfTradeDialog" class="pf-trade-dialog" aria-labelledby="pfTradeTitle">
   <div class="pf-trade-header"><h2 id="pfTradeTitle">매매 기록</h2><button type="button" id="pfTradeClose" aria-label="매매 기록 닫기">×</button></div>
   <p class="pf-trade-help">종목은 매수·매도, 현금(CASH)은 다른 통화로 환전할 수 있습니다. 체결 내역을 입력하면 잔고를 함께 변경합니다.</p>
