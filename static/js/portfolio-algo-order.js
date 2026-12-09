@@ -247,8 +247,7 @@ function _pfAlgoBandPos(value, low, high) {
   return Math.max(0, Math.min(100, ((Number(value) - Number(low)) / span) * 100));
 }
 
-function _pfAlgoRenderBand(band) {
-  const host = _pfOrdEl('AlgoBand');
+function pfAlgoRenderBandInto(host, band, { metricLabel = null } = {}) {
   if (!host) return;
   if (!band) {
     host.hidden = true;
@@ -264,8 +263,9 @@ function _pfAlgoRenderBand(band) {
   const curPos = _pfAlgoBandPos(band.current, low, high);
   const rangeLeft = Math.min(p20Pos, p80Pos);
   const rangeWidth = Math.abs(p80Pos - p20Pos);
+  const prefix = metricLabel ? `<strong>${escapeHtml(metricLabel)}</strong> · ` : '';
   host.hidden = false;
-  host.innerHTML = `<p class="pf-algo-band-text">${escapeHtml(pfAlgoBandText(band))}</p>`
+  host.innerHTML = `<p class="pf-algo-band-text">${prefix}${escapeHtml(pfAlgoBandText(band))}</p>`
     + `<div class="pf-algo-band-bar" aria-hidden="true">`
     + `<span class="pf-algo-band-range" style="left:${rangeLeft.toFixed(1)}%;width:${rangeWidth.toFixed(1)}%"></span>`
     + `<span class="pf-algo-band-tick" data-band-mark="p20" style="left:${p20Pos.toFixed(1)}%" title="p20 ${escapeHtml(String(band.p20))}${escapeHtml(unit)}"></span>`
@@ -274,6 +274,10 @@ function _pfAlgoRenderBand(band) {
     + `<span class="pf-algo-band-current" data-band-mark="current" style="left:${curPos.toFixed(1)}%" title="현재 ${escapeHtml(String(band.current))}${escapeHtml(unit)}"></span>`
     + `</div>`
     + `<p class="pf-algo-band-legend">p20 ${escapeHtml(String(band.p20))}${escapeHtml(unit)} · p50 ${escapeHtml(String(band.p50))}${escapeHtml(unit)} · p80 ${escapeHtml(String(band.p80))}${escapeHtml(unit)}</p>`;
+}
+
+function _pfAlgoRenderBand(band) {
+  pfAlgoRenderBandInto(_pfOrdEl('AlgoBand'), band);
 }
 
 function _pfAlgoUpdateLimitDisplay() {

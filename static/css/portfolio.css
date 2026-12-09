@@ -4476,3 +4476,31 @@ body.pf-memo-col-visible:not(.pf-mobile-simple) .pf-memo-badge { display: none !
   .pf-algo-meta { grid-template-columns:1fr; }
   .pf-algo-kind-detail input[type="number"], .pf-algo-advanced-body input[type="number"] { font-size:16px; }
 }
+
+/* NH 국내주식 교체 매매 (portfolio-algo-switch.js) */
+.pf-order-modes { grid-template-columns:unset; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); }
+.pf-order-modes button[hidden], .pf-order-sides[hidden], .pf-switch-body[hidden], .pf-switch-weight[hidden] { display:none; }
+.pf-switch-body { display:grid; gap:12px; min-width:0; }
+.pf-switch-weight { margin:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.pf-switch-weight-warn { display:block; margin-top:2px; color:var(--warning); font-weight:600; }
+.pf-switch-estimate { margin:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.pf-switch-mode-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); min-width:0; }
+.pf-switch-card-sub { margin:0; font-size:12.5px; color:var(--text-secondary); overflow-wrap:anywhere; }
+.pf-switch-legs { display:grid; gap:6px; min-width:0; }
+.pf-switch-leg-row { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center; gap:8px; min-width:0; }
+.pf-switch-leg-tag { display:inline-block; padding:1px 6px; border-radius:4px; font-size:11.5px; font-weight:700; white-space:nowrap; }
+.pf-switch-leg-tag.is-sell { background:var(--down-tint); color:var(--down); }
+.pf-switch-leg-tag.is-buy { background:var(--up-tint); color:var(--up); }
+.pf-switch-leg-fill.is-sell { background:var(--down); }
+.pf-switch-leg-fill.is-buy { background:var(--up); }
+.pf-switch-leg-text { font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; text-align:right; overflow-wrap:anywhere; }
+.pf-switch-leg-avg { font-weight:400; color:var(--text-secondary); }
+.pf-switch-decisions { display:grid; gap:4px; min-width:0; }
+.pf-switch-event-leg { padding:1px 5px; border-radius:4px; font-size:11px; font-weight:700; }
+.pf-switch-event-leg.is-sell { background:var(--down-tint); color:var(--down); }
+.pf-switch-event-leg.is-buy { background:var(--up-tint); color:var(--up); }
+@media (max-width:720px) {
+  .pf-order-modes button { padding:6px 4px; font-size:12.5px; }
+  .pf-switch-leg-row { grid-template-columns:auto minmax(0, 1fr); }
+  .pf-switch-leg-text { grid-column:1 / -1; text-align:left; }
+}
