@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
-import types
 from datetime import datetime
 from itertools import count
 from unittest.mock import AsyncMock, patch
@@ -16,7 +14,7 @@ from repositories import notifications as notifications_repo
 from repositories import telegram_bot as tg_repo
 from repositories.broker_secrets import BrokerError
 from repositories.db import transaction
-from services.brokers import algo_orders, algo_suggestions, stock_orders
+from services.brokers import algo_orders, algo_suggestions, algo_switches, stock_orders
 from services.brokers import algo_references as refs
 from services.notifications import channels, kakao, telegram, telegram_bot
 from tests._harness import TempDbMixin, seed_user
@@ -97,6 +95,7 @@ def _band(metric_name, *, p20, p80, current, current_pct, default_param, low=Non
 
 class SuggestBase(TempDbMixin):
     async def seed(self):
+        algo_suggestions._scan_cursor.clear()
         await seed_user("u1", email="u1@example.com")
         await seed_user("u2", email="u2@example.com")
         acc = await accounts.create_account("u1", name="NH 실계좌")
@@ -215,9 +214,9 @@ class TriggerRuleTests(SuggestBase):
 
                 # 반대 방향(조건 미충족)이면 제안 없음 + capacity 호출도 없음
                 wrong_inputs = {**inputs_ok, "metric": band_wrong["current"]}
-                with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair]), create=True), \
-                     patch.object(refs, "pair_inputs", AsyncMock(return_value=wrong_inputs), create=True), \
-                     patch.object(refs, "pair_band", AsyncMock(return_value=band_wrong), create=True), \
+                with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair])), \
+                     patch.object(refs, "pair_inputs", AsyncMock(return_value=wrong_inputs)), \
+                     patch.object(refs, "pair_band", AsyncMock(return_value=band_wrong)), \
                      patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
                     n = await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10)
                 self.assertEqual(n, 0)
@@ -225,9 +224,9 @@ class TriggerRuleTests(SuggestBase):
                 self.cap_mock.assert_not_awaited()
 
                 # 유리한 쪽(조건 충족)이면 교체 제안 발송
-                with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair]), create=True), \
-                     patch.object(refs, "pair_inputs", AsyncMock(return_value=inputs_ok), create=True), \
-                     patch.object(refs, "pair_band", AsyncMock(return_value=band_ok), create=True), \
+                with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair])), \
+                     patch.object(refs, "pair_inputs", AsyncMock(return_value=inputs_ok)), \
+                     patch.object(refs, "pair_band", AsyncMock(return_value=band_ok)), \
                      patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
                     n = await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10)
                 self.assertEqual(n, 1)
@@ -253,14 +252,14 @@ class TriggerRuleTests(SuggestBase):
         self.book_mock.return_value = {"code": "005935", "name": "삼성전자우", "price": 70000.0}
 
         # 괴리율 20% < p80(24.1) → 미발송
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[]), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[])), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}, "pref_spread": pref_meta})), \
              patch.object(refs, "reference", AsyncMock(return_value={"value": 87500.0, "live": True, "pair_role": "common"})), \
              patch.object(refs, "band", AsyncMock(return_value=_band("괴리율", p20=19.8, p80=24.1, current=20.0, current_pct=45, default_param=24.1))):
             self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 0)
 
         # 괴리율 25.1% >= p80(24.1) → 발송 (20주, 50주)
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[]), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[])), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}, "pref_spread": pref_meta})), \
              patch.object(refs, "reference", AsyncMock(return_value={"value": 93458.0, "live": True, "pair_role": "common"})), \
              patch.object(refs, "band", AsyncMock(return_value=_band("괴리율", p20=19.8, p80=24.1, current=25.1, current_pct=88, default_param=24.1))):
@@ -286,14 +285,14 @@ class TriggerRuleTests(SuggestBase):
         self.book_mock.return_value = {"code": "034730", "name": "SK", "price": 50000.0}
 
         # r=70% > p20(55%) → 미발송
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[]), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[])), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}, "holding_nav": hold_meta})), \
              patch.object(refs, "reference", AsyncMock(return_value={"value": 71428.0, "live": True})), \
              patch.object(refs, "band", AsyncMock(return_value=_band("지분가치 대비 가격", p20=55.0, p80=78.0, current=70.0, current_pct=65, default_param=55.0))):
             self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 0)
 
         # r=50% <= p20(55%) → 발송 (10주, 25주)
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[]), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[])), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}, "holding_nav": hold_meta})), \
              patch.object(refs, "reference", AsyncMock(return_value={"value": 100000.0, "live": True})), \
              patch.object(refs, "band", AsyncMock(return_value=_band("지분가치 대비 가격", p20=55.0, p80=78.0, current=50.0, current_pct=10, default_param=55.0))):
@@ -306,7 +305,7 @@ class TriggerRuleTests(SuggestBase):
         await self.hold("005930", "삼성전자", 100)
         common_meta = {"pair_id": "samsung", "pair_role": "preferred", "pair_code": "005935", "pair_name": "삼성전자우", "traded_role": "common"}
         self.book_mock.return_value = {"code": "005930", "name": "삼성전자", "price": 90000.0}
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[]), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[])), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}, "pref_spread": common_meta})), \
              patch.object(refs, "reference", AsyncMock(return_value={"value": 75000.0, "live": True, "pair_role": "preferred"})), \
              patch.object(refs, "band", AsyncMock(return_value=_band("괴리율", p20=19.8, p80=24.1, current=16.7, current_pct=5, default_param=19.8))):
@@ -319,18 +318,18 @@ class TriggerRuleTests(SuggestBase):
         band_ok = _band("괴리율", p20=19.8, p80=24.1, current=25.1, current_pct=88, default_param=24.1)
 
         # live=False → 미발송
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair]), create=True), \
-             patch.object(refs, "pair_inputs", AsyncMock(return_value={"live": False, "error": "장중가 없음", "metric": None}), create=True), \
-             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair])), \
+             patch.object(refs, "pair_inputs", AsyncMock(return_value={"live": False, "error": "장중가 없음", "metric": None})), \
+             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok)), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
             self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 0)
 
         # sellable=0 → 미발송
         self.cap_mock.return_value = {"side": "sell", "quantity": 0, "held": 100}
         live_ok = {"live": True, "error": None, "common_price": 90000.0, "preferred_price": 67410.0, "metric": 25.1}
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair]), create=True), \
-             patch.object(refs, "pair_inputs", AsyncMock(return_value=live_ok), create=True), \
-             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[pair])), \
+             patch.object(refs, "pair_inputs", AsyncMock(return_value=live_ok)), \
+             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok)), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
             self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 0)
         self.assertEqual(self.sent, [])
@@ -351,15 +350,40 @@ class TriggerRuleTests(SuggestBase):
             pct = 85 if pair["pair_id"] == "sk-hynix" else 97
             return _band("지분가치 대비 가격", p20=55.0, p80=78.0, current=metric, current_pct=pct, default_param=78.0)
 
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[p1, p2]), create=True), \
-             patch.object(refs, "pair_inputs", AsyncMock(side_effect=fake_inputs), create=True), \
-             patch.object(refs, "pair_band", AsyncMock(side_effect=fake_band), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[p1, p2])), \
+             patch.object(refs, "pair_inputs", AsyncMock(side_effect=fake_inputs)), \
+             patch.object(refs, "pair_band", AsyncMock(side_effect=fake_band)), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}, "holding_nav": hold_meta})), \
              patch.object(refs, "reference", AsyncMock(return_value={"value": 100000.0, "live": True})), \
              patch.object(refs, "band", AsyncMock(return_value=_band("지분가치 대비 가격", p20=55.0, p80=78.0, current=50.0, current_pct=5, default_param=55.0))):
             self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 1)
         self.assertEqual(len(self.sent), 1)
         self.assertIn("교체 매매 제안 — SK → SK텔레콤", self.sent[0]["text"])
+
+    async def test_holding_switch_tie_breaks_by_largest_weight_pct(self):
+        await self.hold("034730", "SK", 100)
+        p_small = _holding_pair(sub_code="017670", sub_name="SK텔레콤", pair_id="sk-tel")
+        p_large = _holding_pair(sub_code="000660", sub_name="SK하이닉스", pair_id="sk-hynix")
+        shared_band = _band("지분가치 대비 가격", p20=55.0, p80=78.0, current=82.0, current_pct=92, default_param=78.0)
+
+        async def fake_inputs(u, a, pair):
+            weight = 15.0 if pair["pair_id"] == "sk-tel" else 61.3
+            return {
+                "live": True,
+                "error": None,
+                "holding_price": 120000.0,
+                "sub_price": 200000.0,
+                "metric": 82.0,
+                "weight_pct": weight,
+            }
+
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[p_small, p_large])), \
+             patch.object(refs, "pair_inputs", AsyncMock(side_effect=fake_inputs)), \
+             patch.object(refs, "pair_band", AsyncMock(return_value=shared_band)), \
+             patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
+            self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 1)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("교체 매매 제안 — SK → SK하이닉스", self.sent[0]["text"])
 
 
 class LimitsAndBudgetTests(SuggestBase):
@@ -373,9 +397,9 @@ class LimitsAndBudgetTests(SuggestBase):
         live_ok = {"live": True, "error": None, "common_price": 90000.0, "preferred_price": 67410.0, "metric": 25.1}
         band_ok = _band("괴리율", p20=19.8, p80=24.1, current=25.1, current_pct=90, default_param=24.1)
 
-        with patch.object(refs, "switch_pairs", AsyncMock(side_effect=fake_pairs), create=True), \
-             patch.object(refs, "pair_inputs", AsyncMock(return_value=live_ok), create=True), \
-             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(side_effect=fake_pairs)), \
+             patch.object(refs, "pair_inputs", AsyncMock(return_value=live_ok)), \
+             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok)), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
             # 하루 최대 3건
             self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 3)
@@ -410,18 +434,92 @@ class LimitsAndBudgetTests(SuggestBase):
             for i in range(25)
         ]
         pair_inputs_mock = AsyncMock(return_value={"live": False, "error": "skip", "metric": None})
-        with patch.object(refs, "switch_pairs", AsyncMock(return_value=many_pairs), create=True), \
-             patch.object(refs, "pair_inputs", pair_inputs_mock, create=True), \
-             patch.object(refs, "pair_band", AsyncMock(return_value=None), create=True), \
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=many_pairs)), \
+             patch.object(refs, "pair_inputs", pair_inputs_mock), \
+             patch.object(refs, "pair_band", AsyncMock(return_value=None)), \
              patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
             await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10)
         self.assertEqual(pair_inputs_mock.await_count, 20)
+
+    async def test_budget_rotation_scans_later_holdings_on_next_round(self):
+        # 첫 번째 보유 종목(000100)이 20짝 예산을 모두 소진해도, 다음 회차에는
+        # 두 번째 보유 종목(005930)부터 이어서 검사한다.
+        await self.hold("000100", "지주A", 100)
+        await self.hold("005930", "삼성전자", 100)
+        heavy_pairs = [
+            _holding_pair(hold_code="000100", hold_name="지주A", sub_code=f"0010{i:02d}", sub_name=f"자회사{i}", pair_id=f"a-{i}")
+            for i in range(20)
+        ]
+        samsung_pair = _pref_pair()
+        checked_codes: list[str] = []
+
+        async def fake_pairs(u, a, code):
+            checked_codes.append(code)
+            return heavy_pairs if code == "000100" else [samsung_pair]
+
+        async def fake_inputs(u, a, pair):
+            if pair["pair_id"] == "samsung":
+                return {"live": True, "error": None, "common_price": 90000.0, "preferred_price": 67410.0, "metric": 25.1}
+            return {"live": False, "error": "skip", "metric": None}
+
+        band_ok = _band("괴리율", p20=19.8, p80=24.1, current=25.1, current_pct=88, default_param=24.1)
+
+        with patch.object(refs, "switch_pairs", AsyncMock(side_effect=fake_pairs)), \
+             patch.object(refs, "pair_inputs", AsyncMock(side_effect=fake_inputs)), \
+             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok)), \
+             patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
+            # 1회차: 000100이 예산 20을 다 써서 005930은 검사되지 않음
+            self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 0)
+            self.assertEqual(checked_codes, ["000100"])
+            # 2회차: 멈춘 지점(005930)부터 시작해 제안 발송
+            checked_codes.clear()
+            self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 1)
+            self.assertEqual(checked_codes[0], "005930")
+        self.assertIn("삼성전자 → 삼성전자우", self.sent[0]["text"])
+
+    async def test_one_suggestion_per_held_stock_per_five_days(self):
+        # 지주사(034730)가 자회사A로 제안된 뒤 5일 안에는 자회사B로도 다시 제안되지 않는다.
+        await self.hold("034730", "SK", 100)
+        p1 = _holding_pair(sub_code="000660", sub_name="SK하이닉스", pair_id="sk-hynix")
+        p2 = _holding_pair(sub_code="017670", sub_name="SK텔레콤", pair_id="sk-tel")
+        band_ok = _band("지분가치 대비 가격", p20=55.0, p80=78.0, current=82.0, current_pct=92, default_param=78.0)
+
+        async def fake_inputs(u, a, pair):
+            weight = 61.3 if pair["pair_id"] == "sk-hynix" else 15.0
+            return {
+                "live": True,
+                "error": None,
+                "holding_price": 120000.0,
+                "sub_price": 200000.0,
+                "metric": 82.0,
+                "weight_pct": weight,
+            }
+
+        pair_inputs_mock = AsyncMock(side_effect=fake_inputs)
+        with patch.object(refs, "switch_pairs", AsyncMock(return_value=[p1, p2])), \
+             patch.object(refs, "pair_inputs", pair_inputs_mock), \
+             patch.object(refs, "pair_band", AsyncMock(return_value=band_ok)), \
+             patch.object(refs, "applicable", AsyncMock(return_value={"fixed": {}})):
+            self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 1)
+            self.assertIn("SK → SK하이닉스", self.sent[0]["text"])
+
+            # 30분 뒤 재검사: 자회사B(SK텔레콤)도 같은 보유 종목 5일 쿨다운으로 차단
+            pair_inputs_mock.reset_mock()
+            later_same_day = datetime(2026, 12, 9, 10, 30, tzinfo=KST)
+            self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=later_same_day), 0)
+            pair_inputs_mock.assert_not_awaited()
+
+            # 4일 뒤에도 차단, 5일 뒤에는 다시 허용
+            day4 = datetime(2026, 12, 13, 10, 0, tzinfo=KST)
+            self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=day4), 0)
+            day5 = datetime(2026, 12, 14, 10, 0, tzinfo=KST)
+            self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=day5), 1)
 
     async def test_setting_off_skips_user_and_scan_all_isolates_errors(self):
         await self.hold("005930", "삼성전자", 100)
         await user_settings.set_user_setting("u1", "algo_suggest", "0")
         pair_mock = AsyncMock(return_value=[_pref_pair()])
-        with patch.object(refs, "switch_pairs", pair_mock, create=True):
+        with patch.object(refs, "switch_pairs", pair_mock):
             self.assertEqual(await algo_suggestions.scan_user("u1", TOKEN, CHAT, now=TODAY_10), 0)
         pair_mock.assert_not_awaited()
 
@@ -532,11 +630,9 @@ class CallbackHandlingTests(SuggestBase):
 
     async def test_accept_switch_calls_algo_switches_create_with_exact_payload(self):
         sid = await self._seed_suggestion(kind="switch")
-        fake_mod = types.ModuleType("services.brokers.algo_switches")
         fake_create = AsyncMock(return_value={"switch_id": 77})
-        fake_mod.create = fake_create
 
-        with patch.dict(sys.modules, {"services.brokers.algo_switches": fake_mod}):
+        with patch.object(algo_switches, "create", new=fake_create):
             outcome = await self._handle_cb(_cb_update(f"sg:{sid}:q2", message_id=900, cb_id="cb-sw"))
         self.assertEqual(outcome, "suggest:accepted")
         fake_create.assert_awaited_once_with(

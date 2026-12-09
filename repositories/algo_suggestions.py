@@ -156,6 +156,22 @@ async def count_on_date(google_sub: str, day: date) -> int:
     return sum(1 for row in rows if kst_date_of(row["created_at"]) == day)
 
 
+async def is_stock_in_cooldown(google_sub: str, stock_code: str, today: date, *, cooldown_days: int = 5) -> bool:
+    """같은 보유 종목(stock_code)에 최근 ``cooldown_days`` 일 이내 제안 이력이 있는지 확인한다."""
+    db = await get_db()
+    cursor = await db.execute(
+        "SELECT created_at FROM algo_suggestions"
+        " WHERE google_sub = ? AND stock_code = ?"
+        " ORDER BY suggestion_id DESC LIMIT 20",
+        (google_sub, stock_code),
+    )
+    for row in await cursor.fetchall():
+        created = kst_date_of(row["created_at"])
+        if created is not None and (today - created).days < cooldown_days:
+            return True
+    return False
+
+
 async def is_blocked(google_sub: str, target_key: str, today: date, *, cooldown_days: int = 5) -> bool:
     """같은 대상이 5일 쿨다운 또는 ``quiet_until``(포함) 안에 있는지 확인한다."""
     db = await get_db()
