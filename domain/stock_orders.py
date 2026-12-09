@@ -136,6 +136,8 @@ def book_from_rest(raw: dict, code: str) -> dict:
     asks, bids = _sorted_book([_level(raw.get(f"askp{i}"), raw.get(f"askp_rsqn{i}")) for i in range(1, 11)],
                               [_level(raw.get(f"bidp{i}"), raw.get(f"bidp_rsqn{i}")) for i in range(1, 11)])
     group = str(raw.get("scrt_grp_isnm") or "").strip()
+    alert = raw.get("mrkt_alrm_code", "")
+    overheat = raw.get("short_over_code", "")
     # NH는 NXT 거래 종목 이름 앞에 '*'를 붙여 준다(예: '*삼성전자'). 표시 이름에서는 뗀다.
     return {"code": code, "name": str(raw.get("iem_nm") or "").strip().lstrip("*").strip() or None,
             "price": _number(raw.get("stck_prpr")), "previous_close": _number(raw.get("stck_prdy_clpr")),
@@ -144,6 +146,12 @@ def book_from_rest(raw: dict, code: str) -> dict:
             "total_ask": _number(raw.get("total_askp_rsqn")), "total_bid": _number(raw.get("total_bidp_rsqn")),
             "etf": group in {"ETF", "ETN"}, "group": group or None,
             "market_status": str(raw.get("market_status") or "").strip() or None,
+            "vwap": _number(raw.get("wghn_avrg_prc")) or None,
+            "volume": _number(raw.get("acml_vol")), "trade_value": _number(raw.get("acml_tr_pbmn")),
+            "vi_up": _number(raw.get("vi_antc_mxpr")) or None, "vi_down": _number(raw.get("vi_antc_llam")) or None,
+            "alert_code": (str(alert).strip() or None) if alert is not None else None,
+            "overheat_code": (str(overheat).strip() or None) if overheat is not None else None,
+            "liquidation": raw.get("sltr_yn") == "Y", "caution": raw.get("invt_epmd_yn") == "Y",
             "book_time": _clock(raw.get("hoga_bsop_hour")), "source": "rest"}
 
 

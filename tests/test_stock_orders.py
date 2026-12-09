@@ -150,6 +150,22 @@ def test_books_are_sorted_by_price_from_rest_and_ws():
     assert rules.book_from_ws({"code": "bad"}) is None
 
 
+@pytest.mark.parametrize(("raw", "expected"), [
+    ({"wghn_avrg_prc": "70,025.50", "acml_vol": "1,234", "acml_tr_pbmn": "80,000,000",
+      "vi_antc_mxpr": "73,000", "vi_antc_llam": "66,500", "mrkt_alrm_code": " 2 ",
+      "short_over_code": " 3 ", "sltr_yn": "Y", "invt_epmd_yn": "Y"},
+     (70025.5, 1234.0, 80000000.0, 73000.0, 66500.0, "2", "3", True, True)),
+    ({"wghn_avrg_prc": "0", "acml_vol": "0", "acml_tr_pbmn": "0", "vi_antc_mxpr": "nan",
+      "vi_antc_llam": 0, "mrkt_alrm_code": "  ", "short_over_code": 0, "sltr_yn": "N", "invt_epmd_yn": "N"},
+     (None, 0.0, 0.0, None, None, None, "0", False, False)),
+    ({}, (None, None, None, None, None, None, None, False, False)),
+])
+def test_rest_book_exposes_sliced_order_market_fields(raw, expected):
+    book = rules.book_from_rest(raw, "005930")
+    keys = ("vwap", "volume", "trade_value", "vi_up", "vi_down", "alert_code", "overheat_code", "liquidation", "caution")
+    assert tuple(book[key] for key in keys) == expected
+
+
 def test_fill_notices_need_quantity_and_price_and_never_guess_side():
     body = {"accountno": "12345678901", "orderno": "0005001", "issuecd": "A005930", "issue_nm": "삼성전자", "slbygb": "2",
             "concgty": "3", "concprc": "70100", "conctime": "100512"}
