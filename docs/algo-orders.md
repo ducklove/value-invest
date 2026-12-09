@@ -116,7 +116,7 @@
    {"kind": "fixed", "label": "고정 가격", "param_label": "가격(원)", "default_param": 174100,
     "reference": null, "limit_price": 174100, "band": null, "available": true, "error": null},
    {"kind": "pref_spread", "label": "우선주 괴리율", "param_label": "괴리율(%) 이상일 때 매수",
-    "default_param": 24.1, "reference": {"value": 225000, "label": "삼성전자 현재가", "live": true},
+    "default_param": 24.1, "reference": {"value": 225000, "label": "삼성전자 현재가", "live": true, "pair_role": "common"},
     "limit_price": 170700, "band": {"metric": "괴리율", "unit": "%", "low": 17.2, "p20": 19.8, "p50": 21.9,
     "p80": 24.1, "high": 27.5, "current": 22.6, "current_pct": 61, "days": 250},
     "available": true, "error": null}
@@ -124,7 +124,7 @@
  "defaults": {"days": 5, "speed": "patient", "max_participation_pct": 5, "vwap_guard": true, "dry_run": true},
  "capacity": {"quantity": 1200}, "trading_days": ["20261209", "20261210"]}
 ```
-`limit_price`는 현재 기준값과 `default_param`으로 계산한 값이다. `available: false`이면 `error`에 사유를 담는다.
+`limit_price`는 현재 기준값과 `default_param`으로 계산한 값이다. `reference.pair_role`은 기준 종목의 역할이다(`pref_spread`에서 우선주를 거래하면 `common`). `available: false`이면 `error`에 사유를 담는다.
 
 `POST /api/orders/algo` 요청
 ```json
