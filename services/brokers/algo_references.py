@@ -44,13 +44,22 @@ _PAIR_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 _BROKER_ERRORS = (BrokerError, httpx.HTTPError, ValueError, KeyError, TypeError)
 _SIBLING_ERRORS = (*FETCH_ERRORS, TimeoutError)
 
+_BAND_TOOLS: dict[str, tuple[str, str]] = {
+    "pref_spread": ("common_preferred_spread", "괴리율"),
+    "holding_nav": ("holding_value", "지분가치 대비 가격"),
+}
+
 _ref_cache = MemoryTTLCache("algo.references", REF_CACHE_TTL, evict_expired_after=300)
+_pair_cache = MemoryTTLCache("algo.switch.pairs", REF_CACHE_TTL, evict_expired_after=300)
+_holding_nav_inputs_cache = MemoryTTLCache("algo.switch.holding_nav", REF_CACHE_TTL, evict_expired_after=300)
 _history_cache = MemoryTTLCache("algo.history", HISTORY_CACHE_TTL, evict_expired_after=24 * 3600)
 
 
 def reset() -> None:
-    """테스트용 — 모듈 내 기준값·이력 캐시를 비운다."""
+    """테스트용 — 모듈 내 기준값·짝 입력·이력 캐시를 비운다."""
     _ref_cache.clear()
+    _pair_cache.clear()
+    _holding_nav_inputs_cache.clear()
     _history_cache.clear()
 
 
@@ -136,6 +145,24 @@ def _common_display_name(row: dict[str, Any], fallback: str) -> str:
     if name:
         return name.split("/", 1)[0].strip() or fallback
     return fallback
+
+
+def _holding_display_name(rows: list[dict[str, Any]], fallback: str) -> str:
+    for row in rows:
+        if row.get("holdingName"):
+            name = str(row["holdingName"]).strip()
+            if name:
+                return name
+    for row in rows:
+        if row.get("name"):
+            name = str(row["name"]).strip()
+            if name:
+                return name
+    return fallback
+
+
+def _display_name(name: str, code: str) -> str:
+    return f"{name}({code})" if code and name != code else (name or code)
 
 
 def _extract_spac_entry(data: dict[str, Any], code: str) -> dict[str, Any] | None:
@@ -541,29 +568,24 @@ def _band_default_param(kind: str, meta: dict[str, Any], side: str, p20: float, 
     return None
 
 
-async def band(kind: str, meta: dict[str, Any], side: str, current: float | None = None) -> dict[str, Any] | None:
-    """`pref_spread`·`holding_nav`의 최근 250거래일 과거 분포와 기본 파라미터."""
-    tool_map = {
-        "pref_spread": ("common_preferred_spread", "괴리율"),
-        "holding_nav": ("holding_value", "지분가치 대비 가격"),
-    }
-    if kind not in tool_map or not isinstance(meta, dict):
+async def _compute_band(kind: str, pair_id: str, current: float | None = None) -> dict[str, Any] | None:
+    if kind not in _BAND_TOOLS:
         return None
-    pair_id = str(meta.get("pair_id") or "").strip()
-    if not pair_id or not _PAIR_ID_RE.fullmatch(pair_id):
+    norm_pair_id = str(pair_id or "").strip()
+    if not norm_pair_id or not _PAIR_ID_RE.fullmatch(norm_pair_id):
         return None
-    tool_id, metric = tool_map[kind]
+    tool_id, metric = _BAND_TOOLS[kind]
     try:
-        url = f"{siblings.base_url(tool_id)}/data/history/{pair_id}.json"
+        url = f"{siblings.base_url(tool_id)}/data/history/{norm_pair_id}.json"
         payload = await cached_fetch(
             _history_cache,
-            f"{tool_id}:{pair_id}",
+            f"{tool_id}:{norm_pair_id}",
             lambda: external_tools._get_json(url),
             stale_ttl=None,
             is_valid=lambda data: isinstance(data, dict),
         )
     except _SIBLING_ERRORS as exc:
-        logger.info("algo_references history unavailable (%s/%s): %s", tool_id, pair_id, exc)
+        logger.info("algo_references history unavailable (%s/%s): %s", tool_id, norm_pair_id, exc)
         return None
     if not isinstance(payload, dict):
         return None
@@ -612,8 +634,19 @@ async def band(kind: str, meta: dict[str, Any], side: str, current: float | None
         "current": round(cur_val, 2),
         "current_pct": _percentile_rank(values, cur_val),
         "days": len(values),
-        "default_param": _band_default_param(kind, meta, side, p20, p80),
+        "default_param": None,
     }
+
+
+async def band(kind: str, meta: dict[str, Any], side: str, current: float | None = None) -> dict[str, Any] | None:
+    """`pref_spread`·`holding_nav`의 최근 250거래일 과거 분포와 기본 파라미터."""
+    if kind not in _BAND_TOOLS or not isinstance(meta, dict):
+        return None
+    result = await _compute_band(kind, str(meta.get("pair_id") or ""), current)
+    if result is None:
+        return None
+    result["default_param"] = _band_default_param(kind, meta, side, result["p20"], result["p80"])
+    return result
 
 
 def live_metric(
@@ -664,3 +697,471 @@ def default_param(
             return -0.3
         return None
     return None
+
+
+# ---------------------------------------------------------------------------
+# 교체 매매 (분할 주문 2단계) — 짝 탐색·장중 입력값·과거 분포
+# ---------------------------------------------------------------------------
+
+
+async def _switch_pref_pairs(code: str) -> list[dict[str, Any]]:
+    try:
+        _, config = await external_tools.load_spread_pairs()
+    except _SIBLING_ERRORS as exc:
+        logger.info("algo_references switch pref_spread unavailable (%s): %s", code, exc)
+        return []
+    if not isinstance(config, list):
+        return []
+    pairs: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for row in config:
+        if not isinstance(row, dict):
+            continue
+        pair_id = str(row.get("id") or "").strip()
+        common_code = _code(row.get("commonTicker"))
+        pref_code = _code(row.get("preferredTicker"))
+        if not pair_id or not common_code or not pref_code or common_code == pref_code:
+            continue
+        if code not in (common_code, pref_code):
+            continue
+        key = (common_code, pref_code)
+        if key in seen:
+            continue
+        seen.add(key)
+        common_name = _common_display_name(row, common_code)
+        pref_name = str(row.get("preferredName") or row.get("name") or pref_code).strip()
+        pairs.append({
+            "pair_kind": "pref_spread",
+            "pair_id": pair_id,
+            "common": {"code": common_code, "name": common_name},
+            "preferred": {"code": pref_code, "name": pref_name},
+        })
+    return pairs
+
+
+async def _switch_holding_pairs(code: str) -> list[dict[str, Any]]:
+    try:
+        config = await live_cards.holding_config()
+    except _SIBLING_ERRORS as exc:
+        logger.info("algo_references switch holding_nav unavailable (%s): %s", code, exc)
+        return []
+    if not isinstance(config, list):
+        return []
+
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in config:
+        if not isinstance(row, dict):
+            continue
+        holding_code = _code(row.get("holdingTicker"))
+        if not holding_code:
+            continue
+        groups.setdefault(holding_code, []).append(row)
+
+    pairs: list[dict[str, Any]] = []
+    for holding_code, rows in groups.items():
+        pair_id = next(
+            (str(row.get("id") or "").strip() for row in rows if str(row.get("id") or "").strip()),
+            "",
+        )
+        holding_name = _holding_display_name(rows, holding_code)
+        total_shares, treasury_shares = _holding_shares(rows)
+        subsidiaries: list[dict[str, Any]] = []
+        seen_subs: set[str] = set()
+        for row in rows:
+            for sub in row.get("subsidiaries") or []:
+                if not isinstance(sub, dict):
+                    continue
+                sub_code = _code(sub.get("ticker") or sub.get("code"))
+                if not sub_code or sub_code == holding_code or sub_code in seen_subs:
+                    continue
+                raw_shares = sub.get("sharesHeld") if "sharesHeld" in sub else sub.get("shares")
+                shares = _pos_num(raw_shares)
+                if shares is None:
+                    continue
+                seen_subs.add(sub_code)
+                subsidiaries.append({
+                    "code": sub_code,
+                    "name": str(sub.get("name") or sub_code).strip(),
+                    "shares": shares,
+                })
+        if not subsidiaries:
+            continue
+
+        matched_subs = subsidiaries if code == holding_code else [s for s in subsidiaries if s["code"] == code]
+        for sub in matched_subs:
+            pairs.append({
+                "pair_kind": "holding_nav",
+                "pair_id": pair_id,
+                "holding": {"code": holding_code, "name": holding_name},
+                "subsidiary": dict(sub),
+                "meta": {
+                    "pair_id": pair_id,
+                    "total_shares": total_shares,
+                    "treasury_shares": treasury_shares,
+                    "subsidiaries": [dict(s) for s in subsidiaries],
+                },
+            })
+    return pairs
+
+
+async def switch_pairs(user: str, account_id: str, code: str) -> list[dict[str, Any]]:
+    """`code`가 속한 교체 매매 짝 목록(본주·우선주 먼저, 지주사·자회사 뒤, 순서 안정)."""
+    _ = (user, account_id)
+    norm_code = _code(code)
+    if not norm_code:
+        return []
+    pref_pairs, holding_pairs = await asyncio.gather(
+        _switch_pref_pairs(norm_code),
+        _switch_holding_pairs(norm_code),
+    )
+    return [*pref_pairs, *holding_pairs]
+
+
+def _pref_pair_result(
+    *,
+    live: bool,
+    error: str | None = None,
+    common_price: float | None = None,
+    preferred_price: float | None = None,
+    metric: float | None = None,
+) -> dict[str, Any]:
+    return {
+        "live": live,
+        "error": error,
+        "common_price": common_price,
+        "preferred_price": preferred_price,
+        "metric": metric,
+    }
+
+
+def _holding_pair_result(
+    *,
+    live: bool,
+    error: str | None = None,
+    holding_price: float | None = None,
+    sub_price: float | None = None,
+    sub_shares: float | None = None,
+    others_value: float | None = None,
+    float_shares: float | None = None,
+    nav: float | None = None,
+    weight_pct: float | None = None,
+    metric: float | None = None,
+    inputs: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        "live": live,
+        "error": error,
+        "holding_price": holding_price,
+        "sub_price": sub_price,
+        "sub_shares": sub_shares,
+        "others_value": others_value,
+        "float_shares": float_shares,
+        "nav": nav,
+        "weight_pct": weight_pct,
+        "metric": metric,
+        "inputs": list(inputs) if inputs is not None else [],
+    }
+
+
+async def _fetch_live_prices(
+    user: str, account_id: str, codes: list[str]
+) -> dict[str, float | None]:
+    unique_codes = list(dict.fromkeys(c for c in codes if c))
+    if not unique_codes:
+        return {}
+
+    async def load_one(stock_code: str) -> tuple[str, float | None]:
+        try:
+            snapshot = await stock_orders.book(user, account_id, stock_code)
+        except _BROKER_ERRORS:
+            return stock_code, None
+        price = _pos_num(snapshot.get("price")) if isinstance(snapshot, dict) else None
+        return stock_code, price
+
+    results = await asyncio.gather(*(load_one(stock_code) for stock_code in unique_codes))
+    return dict(results)
+
+
+async def _pair_inputs_pref(user: str, account_id: str, pair: dict[str, Any]) -> dict[str, Any]:
+    common = pair.get("common") if isinstance(pair.get("common"), dict) else {}
+    preferred = pair.get("preferred") if isinstance(pair.get("preferred"), dict) else {}
+    common_code = _code(common.get("code"))
+    pref_code = _code(preferred.get("code"))
+    common_name = str(common.get("name") or common_code or "본주").strip()
+    pref_name = str(preferred.get("name") or pref_code or "우선주").strip()
+    if not common_code or not pref_code:
+        return _pref_pair_result(live=False, error="본주 또는 우선주 종목 코드가 없습니다.")
+
+    cache_key = f"pref_spread:{account_id}:{common_code}:{pref_code}"
+
+    async def load() -> dict[str, Any]:
+        prices = await _fetch_live_prices(user, account_id, [common_code, pref_code])
+        common_price = prices.get(common_code)
+        pref_price = prices.get(pref_code)
+        missing: list[str] = []
+        if common_price is None:
+            missing.append(_display_name(common_name, common_code))
+        if pref_price is None:
+            missing.append(_display_name(pref_name, pref_code))
+        if missing:
+            return _pref_pair_result(
+                live=False,
+                error=f"장중 시세를 확인하지 못했습니다: {', '.join(missing)}",
+            )
+        metric = (common_price - pref_price) / common_price * 100.0
+        if not math.isfinite(metric):
+            return _pref_pair_result(live=False, error="괴리율을 계산할 수 없습니다.")
+        return _pref_pair_result(
+            live=True,
+            error=None,
+            common_price=common_price,
+            preferred_price=pref_price,
+            metric=round(metric, 2),
+        )
+
+    return await cached_fetch(
+        _pair_cache,
+        cache_key,
+        load,
+        stale_ttl=None,
+        is_valid=lambda result: isinstance(result, dict) and result.get("live") is True,
+    )
+
+
+async def _load_holding_nav_snapshot(
+    user: str,
+    account_id: str,
+    holding_code: str,
+    holding_name: str,
+    float_shares: float,
+    subs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    codes = [holding_code, *(sub["code"] for sub in subs)]
+    prices = await _fetch_live_prices(user, account_id, codes)
+    missing: list[str] = []
+    holding_price = prices.get(holding_code)
+    if holding_price is None:
+        missing.append(_display_name(holding_name, holding_code))
+    inputs: list[dict[str, Any]] = []
+    for sub in subs:
+        price = prices.get(sub["code"])
+        if price is None:
+            missing.append(_display_name(sub["name"], sub["code"]))
+            inputs.append({
+                "code": sub["code"],
+                "name": sub["name"],
+                "price": None,
+                "shares": sub["shares"],
+                "value": None,
+            })
+        else:
+            inputs.append({
+                "code": sub["code"],
+                "name": sub["name"],
+                "price": price,
+                "shares": sub["shares"],
+                "value": price * sub["shares"],
+            })
+    if missing:
+        return {
+            "live": False,
+            "error": f"장중 시세를 확인하지 못했습니다: {', '.join(missing)}",
+            "inputs": inputs,
+        }
+    total_value = math.fsum(item["value"] for item in inputs)
+    nav = total_value / float_shares
+    if not math.isfinite(total_value) or total_value <= 0 or not math.isfinite(nav) or nav <= 0:
+        return {
+            "live": False,
+            "error": "주당 지분가치를 계산할 수 없습니다.",
+            "inputs": inputs,
+        }
+    return {
+        "live": True,
+        "error": None,
+        "holding_price": holding_price,
+        "float_shares": float_shares,
+        "total_value": total_value,
+        "nav": nav,
+        "inputs": inputs,
+    }
+
+
+async def _pair_inputs_holding(user: str, account_id: str, pair: dict[str, Any]) -> dict[str, Any]:
+    holding = pair.get("holding") if isinstance(pair.get("holding"), dict) else {}
+    subsidiary = pair.get("subsidiary") if isinstance(pair.get("subsidiary"), dict) else {}
+    meta = pair.get("meta") if isinstance(pair.get("meta"), dict) else {}
+
+    holding_code = _code(holding.get("code"))
+    holding_name = str(holding.get("name") or holding_code or "지주사").strip()
+    sub_code = _code(subsidiary.get("code") or subsidiary.get("ticker"))
+    sub_name = str(subsidiary.get("name") or sub_code or "자회사").strip()
+    if not holding_code:
+        return _holding_pair_result(live=False, error="지주사 종목 코드가 없습니다.")
+    if not sub_code:
+        return _holding_pair_result(live=False, error="자회사 종목 코드가 없습니다.")
+    if "shares" in subsidiary or "sharesHeld" in subsidiary:
+        raw_pair_shares = subsidiary.get("shares") if "shares" in subsidiary else subsidiary.get("sharesHeld")
+        if _pos_num(raw_pair_shares) is None:
+            return _holding_pair_result(
+                live=False,
+                error=f"{_display_name(sub_name, sub_code)} 보유주식수 정보가 올바르지 않습니다.",
+            )
+
+    total = _num(meta.get("total_shares"))
+    treasury = _num(meta.get("treasury_shares"))
+    if total is None or total <= 0:
+        return _holding_pair_result(live=False, error="지주사 발행주식수 정보가 없습니다.")
+    if treasury is None or treasury < 0:
+        return _holding_pair_result(live=False, error="지주사 자사주 수량 정보가 올바르지 않습니다.")
+    float_shares = total - treasury
+    if float_shares <= 0:
+        return _holding_pair_result(live=False, error="지주사 유통주식수(발행−자사주)가 0 이하입니다.")
+
+    raw_subs = meta.get("subsidiaries")
+    if not isinstance(raw_subs, list) or not raw_subs:
+        return _holding_pair_result(live=False, error="상장 자회사 정보가 없습니다.")
+
+    subs: list[dict[str, Any]] = []
+    seen_subs: set[str] = set()
+    invalid_subs: list[str] = []
+    for raw_sub in raw_subs:
+        if not isinstance(raw_sub, dict):
+            invalid_subs.append("자회사")
+            continue
+        s_code = _code(raw_sub.get("code") or raw_sub.get("ticker"))
+        s_name = str(raw_sub.get("name") or s_code or "자회사").strip()
+        raw_shares = raw_sub.get("shares") if "shares" in raw_sub else raw_sub.get("sharesHeld")
+        shares = _pos_num(raw_shares)
+        if not s_code or shares is None:
+            invalid_subs.append(_display_name(s_name, s_code))
+            continue
+        if s_code in seen_subs:
+            continue
+        seen_subs.add(s_code)
+        subs.append({"code": s_code, "name": s_name, "shares": shares})
+    if invalid_subs:
+        return _holding_pair_result(
+            live=False,
+            error=f"자회사 보유주식수 정보가 올바르지 않습니다: {', '.join(invalid_subs)}",
+        )
+    if sub_code not in seen_subs:
+        return _holding_pair_result(
+            live=False,
+            error=f"지주사 구성에 자회사 {_display_name(sub_name, sub_code)}가 없습니다.",
+        )
+
+    pair_key = f"holding_nav:{account_id}:{holding_code}:{sub_code}"
+    holding_key = f"{account_id}:{holding_code}"
+
+    def pair_ttl(_result: Any) -> float:
+        age = _holding_nav_inputs_cache.age_seconds(holding_key)
+        if age is None:
+            return REF_CACHE_TTL
+        return max(0.0, REF_CACHE_TTL - age)
+
+    async def load() -> dict[str, Any]:
+        snapshot = await cached_fetch(
+            _holding_nav_inputs_cache,
+            holding_key,
+            lambda: _load_holding_nav_snapshot(
+                user, account_id, holding_code, holding_name, float_shares, subs
+            ),
+            stale_ttl=None,
+            is_valid=lambda data: isinstance(data, dict) and data.get("live") is True,
+        )
+        if not isinstance(snapshot, dict) or not snapshot.get("live"):
+            return _holding_pair_result(
+                live=False,
+                error=(snapshot or {}).get("error") or "장중 시세를 확인하지 못했습니다.",
+                inputs=(snapshot or {}).get("inputs"),
+            )
+        inputs = snapshot["inputs"]
+        sub_entry = next((item for item in inputs if item["code"] == sub_code), None)
+        if sub_entry is None:
+            return _holding_pair_result(
+                live=False,
+                error=f"지주사 구성에 자회사 {_display_name(sub_name, sub_code)}가 없습니다.",
+                inputs=inputs,
+            )
+        sub_price = sub_entry["price"]
+        sub_shares = sub_entry["shares"]
+        sub_value = sub_entry["value"]
+        others_value = math.fsum(item["value"] for item in inputs if item["code"] != sub_code)
+        total_value = snapshot["total_value"]
+        nav = snapshot["nav"]
+        holding_price = snapshot["holding_price"]
+        weight_pct = sub_value / total_value * 100.0
+        metric = holding_price / nav * 100.0
+        if not math.isfinite(weight_pct) or not math.isfinite(metric):
+            return _holding_pair_result(
+                live=False,
+                error="주당 지분가치를 계산할 수 없습니다.",
+                inputs=inputs,
+            )
+        return _holding_pair_result(
+            live=True,
+            error=None,
+            holding_price=holding_price,
+            sub_price=sub_price,
+            sub_shares=sub_shares,
+            others_value=others_value,
+            float_shares=snapshot["float_shares"],
+            nav=nav,
+            weight_pct=round(weight_pct, 2),
+            metric=round(metric, 2),
+            inputs=inputs,
+        )
+
+    return await cached_fetch(
+        _pair_cache,
+        pair_key,
+        load,
+        ttl=pair_ttl,
+        stale_ttl=None,
+        is_valid=lambda result: isinstance(result, dict) and result.get("live") is True,
+    )
+
+
+async def pair_inputs(user: str, account_id: str, pair: dict[str, Any]) -> dict[str, Any]:
+    """교체 매매 짝의 NH 장중 입력값과 현재 지표를 계산한다(유효 결과만 20초 캐시)."""
+    if not isinstance(pair, dict):
+        return {"live": False, "error": "교체 짝 정보가 올바르지 않습니다.", "metric": None}
+    kind = pair.get("pair_kind")
+    if kind == "pref_spread":
+        return await _pair_inputs_pref(user, account_id, pair)
+    if kind == "holding_nav":
+        return await _pair_inputs_holding(user, account_id, pair)
+    return {"live": False, "error": f"지원하지 않는 교체 짝 종류입니다: {kind}", "metric": None}
+
+
+def _pair_band_default_param(kind: str, sell_role: str, p20: float, p80: float) -> float | None:
+    if kind == "pref_spread":
+        if sell_role == "common":
+            return p80
+        if sell_role == "preferred":
+            return p20
+        return None
+    if kind == "holding_nav":
+        if sell_role == "holding":
+            return p80
+        if sell_role == "subsidiary":
+            return p20
+        return None
+    return None
+
+
+async def pair_band(pair: dict[str, Any], sell_role: str, current: float | None = None) -> dict[str, Any] | None:
+    """교체 매매 짝의 최근 250거래일 과거 분포와 매도 역할별 기본 파라미터."""
+    if not isinstance(pair, dict):
+        return None
+    kind = pair.get("pair_kind")
+    if kind not in _BAND_TOOLS:
+        return None
+    meta = pair.get("meta") if isinstance(pair.get("meta"), dict) else {}
+    pair_id = str(pair.get("pair_id") or meta.get("pair_id") or "").strip()
+    result = await _compute_band(kind, pair_id, current)
+    if result is None:
+        return None
+    result["default_param"] = _pair_band_default_param(kind, sell_role, result["p20"], result["p80"])
+    return result
