@@ -26,7 +26,8 @@ READ_PATHS = frozenset({"/n2/acctinfo", "/common/inquiry/v1/totalTransaction", "
                         "/gbstock/inquiry/v1/periodPnl", "/gbstock/inquiry/v1/periodPnlDetail",
                         "/krstock/inquiry/v1/tradingPnl", "/krstock/inquiry/v1/dailyTradingPnl",
                         "/krstock/inquiry/v1/balance", "/gbstock/inquiry/v1/balance",
-                        "/gbstock/inquiry/v1/margin", "/krstock/quote/v1/currentPrice", "/krfuture/quote/v1/day",
+                        "/gbstock/inquiry/v1/margin", "/krstock/quote/v1/currentPrice", "/krstock/quote/v1/etfCurrent",
+                        "/krfuture/quote/v1/day",
                         "/krgold/inquiry/v1/goldDepositAndBalance", "/krfuture/inquiry/v1/balance",
                         "/krfuture/inquiry/v1/nightBalance", "/krfuture/inquiry/v1/margin",
                         # 선물 롤오버 주문의 체결·잔량 확인(services/brokers/futures_rollover.py).
