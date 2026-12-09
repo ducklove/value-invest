@@ -72,7 +72,7 @@ CSS: 생태계 공통 토큰 `./static/ecosystem/vc-tokens.css`가 분할 CSS �
 2. `stock-hover-chart.js`: 종목 hover 당일 일중(1일) 그래프 툴팁 — utils.js(`apiFetchJson`, `escapeHtml`)만 의존하는 전 화면 공통 위임 핸들러. 새 표면은 요소에 `data-candle-code`를 붙이면 자동 적용.
 3. `portfolio-trend-chart.js`: NAV/평가금액 추이용 canvas chart adapter.
 4. `quote-manager.js`: WebSocket 시세와 polling fallback lifecycle. 서버의 `fill`·`orderbook`·`orderbook_status` 메시지는 window `vi:<type>` 이벤트로 넘긴다.
-   바로 뒤의 `trade-toasts.js`는 `vi:fill`을 받아 체결 알림 팝업을 띄운다(전 화면, 포커스 없음). 설정은 `portfolio-alerts.js`의 🔔 알림 창.
+   바로 뒤의 `trade-toasts.js`는 `vi:fill`을 받아 체결 알림 팝업을 띄운다(전 화면, 포커스 없음. 주문 창처럼 `showModal()`로 연 모달은 top layer라 z-index로 못 이기므로, 열린 모달이 있으면 팝업 상자를 그 안으로 옮기고 닫히면 본문으로 돌린다). 허브·API 주문의 체결 방향은 통보 코드가 아니라 원장(`broker_orders.side`)을 따른다. 설정은 `portfolio-alerts.js`의 🔔 알림 창.
 5. `auth.js`: 로그인, 세션, 사용자 상태.
 6. `search.js`: 종목 검색 UI.
 7. `analysis-charts.js`: 주간/연간 가치평가 차트 렌더, 기간 전환, 목표가 오버레이, 차트 모달.

@@ -96,10 +96,10 @@ async def known_numbers(user: str, account_id: str, order_date: str) -> set[str]
     return {row["broker_order_no"] for row in rows}
 
 
-async def source_for_number(user: str, account_id: str, order_no: str) -> str | None:
-    """체결 통보의 주문번호가 허브·API 주문이면 그 출처를 돌려준다."""
+async def match_number(user: str, account_id: str, order_no: str) -> dict | None:
+    """체결 통보의 주문번호가 허브·API 주문이면 그 출처와 매매 방향({"source", "side"})을 돌려준다."""
     db = await get_db()
     row = await (await db.execute(
-        "SELECT source FROM broker_orders WHERE google_sub=? AND account_id=? AND broker_order_no=? ORDER BY order_id DESC LIMIT 1",
+        "SELECT source, side FROM broker_orders WHERE google_sub=? AND account_id=? AND broker_order_no=? ORDER BY order_id DESC LIMIT 1",
         (user, account_id, order_no))).fetchone()
-    return row["source"] if row else None
+    return {"source": row["source"], "side": row["side"]} if row else None

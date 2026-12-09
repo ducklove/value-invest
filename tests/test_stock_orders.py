@@ -242,8 +242,15 @@ class StockOrderTests(StockOrderBase):
         self.assertEqual((event["type"], event["origin"], event["account_name"], event["quantity"], event["side"]),
                          ("fill", "hub", "NH", 2.0, "buy"))
         self.assertNotIn("accountno", event)
+        # 우리가 낸 주문은 원장의 매매 방향이 정본 — 통보 코드가 다르거나 모르는 값이어도 원장을 따르고 기록한다.
+        with self.assertLogs("services.brokers.stock_orders", "INFO") as logs:
+            for code in ("1", "S"):
+                self.assertEqual((await stock_orders.fill_event("u1", self.aid, "live", {**notice, "slbygb": code}))["side"], "buy")
+        self.assertIn("'1' → sell, 원장 buy", logs.output[0])
+        self.assertNotIn("12345678901", "".join(logs.output))
         external = await stock_orders.fill_event("u1", self.aid, "live", {**notice, "orderno": "777"})
         self.assertEqual(external["origin"], "external")
+        self.assertEqual((await stock_orders.fill_event("u1", self.aid, "live", {**notice, "orderno": "777", "slbygb": "1"}))["side"], "sell")
         self.assertNotEqual(event["id"], external["id"])
         self.assertIsNone(await stock_orders.fill_event("u1", self.aid, "live", {**notice, "concgty": "0"}))
 

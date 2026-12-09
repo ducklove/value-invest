@@ -287,11 +287,16 @@ async def fill_event(user: str, account_id: str, environment: str, body: dict) -
     if not fill:
         return None
     _executions.clear()
-    origin, source = "external", None
+    origin = "external"
     if fill["order_no"]:
-        source = await ledger.source_for_number(user, account_id, fill["order_no"])
-        if source:
-            origin = "api" if source.startswith("api:") else "hub"
+        mine = await ledger.match_number(user, account_id, fill["order_no"])
+        if mine:
+            origin = "api" if mine["source"].startswith("api:") else "hub"
+            # 우리가 낸 주문은 원장의 매매 방향이 정본이다. 통보 코드(slbygb) 해석은 외부 체결에만 쓰고,
+            # 어긋나면 기록해 둔다(코드 값만 — 계좌·주문번호는 남기지 않는다).
+            if fill["side"] != mine["side"]:
+                logger.info("NH 체결통보 매매구분 코드 %r → %s, 원장 %s", str(body.get("slbygb"))[:4], fill["side"], mine["side"])
+            fill["side"] = mine["side"]
         elif await futures_rollovers.has_order_number(user, account_id, fill["order_no"]):
             origin = "hub"
     account = await accounts.get_account(user, account_id)

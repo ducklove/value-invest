@@ -62,6 +62,28 @@ function _tradeToastContainer() {
   return box;
 }
 
+// 모달 대화상자(주문 창 등)는 브라우저 최상위 층(top layer)에 떠서 z-index 와 상관없이 본문과
+// 이 팝업을 어두운 배경 아래로 덮는다. 열린 모달이 있으면 팝업 상자를 그 안으로 옮겨 위에 보이게 하고,
+// 모달이 닫히면 본문으로 돌린다. 상자는 position:fixed 라 어느 부모 아래서도 화면 구석에 붙는다.
+function _tradeToastIsModal(dialog) {
+  try { return dialog.matches(':modal'); } catch (_) { return false; }
+}
+
+function _tradeToastHost() {
+  const modals = [...document.querySelectorAll('dialog[open]')].filter(_tradeToastIsModal);
+  return modals[modals.length - 1] || document.body;
+}
+
+function _tradeToastPlace(box) {
+  const host = _tradeToastHost();
+  if (box.parentElement !== host) host.appendChild(box);
+}
+
+document.addEventListener('close', event => {
+  const box = document.getElementById('tradeToasts');
+  if (box && event.target instanceof Element && event.target !== box && event.target.contains(box)) _tradeToastPlace(box);
+}, true);
+
 function _tradeToastDismiss(toast) {
   if (!toast.isConnected || toast.dataset.leaving) return;
   toast.dataset.leaving = '1';
@@ -77,6 +99,7 @@ function _tradeToastArm(toast, ms) {
 
 function tradeToastShow(fill) {
   const box = _tradeToastContainer();
+  _tradeToastPlace(box);
   const side = TRADE_TOAST_SIDE[fill.side] || '';
   const toast = document.createElement('div');
   toast.className = `trade-toast${fill.side ? ` is-${fill.side}` : ''}`;

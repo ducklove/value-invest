@@ -153,3 +153,25 @@ test('🔔 알림 창의 체결 알림 설정은 현재 값을 보여 주고 바
   await s.clock.tick(300);
   assert.equal(s.tones.length, 0);
 });
+
+test('주문 창 같은 모달이 열려 있으면 팝업을 그 안으로 옮겨 어두운 배경 위에 보이고, 닫히면 본문으로 돌아온다', async () => {
+  const { w, emit, toasts } = setup();
+  // jsdom 에는 showModal·:modal 이 없다 — 모달 여부만 흉내 낸다.
+  const dialog = w.document.createElement('dialog');
+  dialog.innerHTML = '<p>주문</p>';
+  w.document.body.appendChild(dialog);
+  const matches = w.Element.prototype.matches;
+  w.Element.prototype.matches = function (selector) {
+    return selector === ':modal' ? this === dialog && this.open : matches.call(this, selector);
+  };
+  dialog.open = true;
+  await emit({ type: 'fill', id: 'm1', origin: 'hub', code: '005930', name: '삼성전자', side: 'sell', quantity: 15, price: 1889, time: '15:15:40' });
+  assert.equal(toasts().length, 1);
+  assert.equal(w.document.getElementById('tradeToasts').parentElement, dialog, '열린 모달 안에 둔다');
+  assert.match(toasts()[0].textContent, /매도 체결/);
+
+  dialog.open = false;
+  dialog.dispatchEvent(new w.Event('close'));
+  assert.equal(w.document.getElementById('tradeToasts').parentElement, w.document.body, '모달이 닫히면 본문으로');
+  assert.equal(toasts().length, 1, '떠 있던 팝업은 그대로 남는다');
+});
