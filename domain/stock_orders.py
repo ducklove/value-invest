@@ -131,6 +131,10 @@ def _sorted_book(asks: list, bids: list) -> tuple[list, list]:
     return asks, bids
 
 
+def _flag(value) -> bool:
+    return str(value or "").strip().upper() == "Y"
+
+
 def book_from_rest(raw: dict, code: str) -> dict:
     """`/krstock/quote/v1/currentPrice` Output_0 → 호가창. 가격 제한·종목 구분을 함께 담는다."""
     asks, bids = _sorted_book([_level(raw.get(f"askp{i}"), raw.get(f"askp_rsqn{i}")) for i in range(1, 11)],
@@ -151,7 +155,7 @@ def book_from_rest(raw: dict, code: str) -> dict:
             "vi_up": _number(raw.get("vi_antc_mxpr")) or None, "vi_down": _number(raw.get("vi_antc_llam")) or None,
             "alert_code": (str(alert).strip() or None) if alert is not None else None,
             "overheat_code": (str(overheat).strip() or None) if overheat is not None else None,
-            "liquidation": raw.get("sltr_yn") == "Y", "caution": raw.get("invt_epmd_yn") == "Y",
+            "liquidation": _flag(raw.get("sltr_yn")), "caution": _flag(raw.get("invt_epmd_yn")),
             "book_time": _clock(raw.get("hoga_bsop_hour")), "source": "rest"}
 
 

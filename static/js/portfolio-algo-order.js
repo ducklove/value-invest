@@ -486,6 +486,7 @@ function pfAlgoOrderRequest() {
     vwap_guard: vwapGuard,
     max_amount: maxAmount,
     dry_run: dryRun,
+    environment: account.environment,
     client_order_id: null,
   };
 }

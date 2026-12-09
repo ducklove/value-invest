@@ -62,7 +62,7 @@
 
 - NH 체결통보(`d2` 국내주식, `dv` 야간선물)는 원래 사용하던 계좌 통보 구독으로 받는다. 이 허브·주문 API로 낸
   주문뿐 아니라 MTS·HTS 등 **외부에서 낸 주문의 체결도 같은 통보로 온다**. 주문번호가 허브 원장(주식 주문·롤오버)에
-  있으면 `origin`이 `hub`/`api`, 없으면 `external`이다.
+  있으면 `origin`이 `hub`/`api`/`algo`(분할 주문의 자식 주문), 없으면 `external`이다.
 - 서버는 `{type:"fill", id, account_id, account_name, environment, origin, code, name, side, quantity, price, time, order_no, market}`를
   그 사용자의 열린 브라우저에 보낸다. 계좌번호·원문 통보는 보내지 않는다. 같은 체결은 `id`가 같다. `market`은 실제 체결
   시장(KRX·NXT, 통보의 `snd_mkt_cd`)이다. 허브·API 주문의 `side`는 원장 값을 쓴다.
@@ -135,6 +135,9 @@ with httpx.Client(base_url=HUB, headers={"Authorization": f"Bearer {KEY}"}, time
     order.raise_for_status()
     print(order.json()["state"], order.json()["broker_order_no"])
 ```
+
+분할 주문(목표 수량을 며칠에 걸쳐 한도 안에서 나눠 사고팔기)은 같은 키로 `/api/orders/algo`를 쓴다.
+계약·안전 규칙은 [algo-orders.md](algo-orders.md).
 
 ## 안전 규칙
 

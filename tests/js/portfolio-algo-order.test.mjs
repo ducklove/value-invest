@@ -347,6 +347,7 @@ test('확인 요약 후 명시적 클릭으로만 POST /api/orders/algo를 보�
     vwap_guard: true,
     max_amount: 50000000,
     dry_run: false,
+    environment: 'live',
     client_order_id: null,
   });
   assert.match(s.el('Status').textContent, /분할 매수 주문을 등록했습니다 \(#42\)/);

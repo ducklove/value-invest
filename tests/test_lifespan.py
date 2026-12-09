@@ -83,9 +83,10 @@ async def test_real_app_starts_database_and_joins_all_background_tasks(lifecycle
             assert (await client.get("/healthz")).status_code == 200
             assert (await client.get("/readyz")).json()["database"] == "ok"
         assert "READY=1" in calls
-        assert len(app.state.background_tasks) == 16
+        assert len(app.state.background_tasks) == 17
         assert any(task.get_name() == "telegram-bot" and not task.done() for task, _ in app.state.background_tasks)
         assert any(task.get_name() == "nh-realized-pnl" and not task.done() for task, _ in app.state.background_tasks)
+        assert any(task.get_name() == "nh-algo-orders" and not task.done() for task, _ in app.state.background_tasks)
         assert any(task.get_name() == "realtime-quotes" for task, _ in app.state.background_tasks)
         for provider in ("namuh", "kis", "kiwoom", "ls"):
             assert any(task.get_name() == f"{provider}-accounts" and not task.done() for task, _ in app.state.background_tasks)
@@ -132,6 +133,14 @@ async def test_realized_pnl_collection_can_be_turned_off(lifecycle_setup, monkey
     app = create_app(settings)
     async with app.router.lifespan_context(app):
         assert not any(task.get_name() == "nh-realized-pnl" for task, _ in app.state.background_tasks)
+
+
+async def test_algo_order_engine_can_be_turned_off(lifecycle_setup, monkeypatch):
+    settings, _ = lifecycle_setup
+    monkeypatch.setenv("NH_ALGO_ORDERS", "0")
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        assert not any(task.get_name() == "nh-algo-orders" for task, _ in app.state.background_tasks)
 
 
 async def test_late_startup_failure_cancels_already_created_tasks(lifecycle_setup, monkeypatch):

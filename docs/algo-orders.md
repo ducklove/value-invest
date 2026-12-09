@@ -75,6 +75,15 @@
 - 재시작 직후에는 걸린 자식 주문부터 대사한 뒤에만 새 주문을 낸다. 파이가 꺼져 있으면 주문이 나가지 않는다.
 - 연습 모드(`dry_run`): 같은 결정을 이벤트로만 기록하고 주문은 보내지 않는다. 체결도 가정하지 않는다.
 - 중단(`stop`)은 걸린 주문을 즉시 취소한다.
+- 자식 주문은 `broker_orders`에 `source='algo:{algo_id}'`로 전송 **전에** 기록된다(재시작 대사의 근거).
+  체결은 NH 주문체결조회에서 주문번호가 같은 행의 최댓값으로 정산하고, 정산값은 줄어들지 않는다(`algo_order_fills`).
+  접수 직후 90초 동안은 목록에 안 보여도 기다리고, 그 뒤에도 없으면 일시정지한다.
+  주문체결조회 자체가 실패하면 그 틱은 아무것도 하지 않는다(걸린 주문이 없다고 가정하지 않음).
+- 걸린 주문이 둘 이상 보이면 일시정지. 거부된 자식 주문은 체결 0으로 정산한다.
+- 실행 루프는 15초마다(기동 45초 뒤 시작). 주문 시간 밖에는 NH를 부르지 않고, 미정산 자식 주문 확인만 5분에 한 번 한다.
+- 알림(텔레그램 등 `channels.dispatch`): 일시정지·완료·만료·중단, 그리고 15:19 뒤 하루 요약 1회.
+  체결 토스트의 출처 표시는 `algo`(분할 주문)다.
+- 끄기: 환경변수 `NH_ALGO_ORDERS=0`이면 실행 루프(`nh-algo-orders`)를 띄우지 않는다. 기존 분할 주문은 그대로 멈춰 있다.
 
 ## 데이터 모델
 
@@ -99,9 +108,14 @@
 | `pause_reason` TEXT | |
 | `filled_quantity` INTEGER, `filled_amount` REAL | 자식 주문 체결 합 |
 | `day_date`, `day_start_filled` | 오늘 시작 시점의 체결 수량(하루 몫 계산용) |
-| `working_order_id` INTEGER NULL | `broker_orders.order_id` |
-| `last_action_at` TEXT, `last_decision` TEXT(JSON) | |
+| `summary_date` | 하루 요약 알림을 보낸 날 |
+| `last_action_at` TEXT, `last_decision` TEXT(JSON) | 마지막 판단 `{action, code, reason, at, limit, reference, vwap, working}` |
 | `created_at`, `updated_at` | |
+
+걸린 주문은 컬럼으로 두지 않고 `broker_orders`(`source='algo:{id}'`)와 `algo_order_fills`에서 매번 다시 구한다.
+
+`algo_order_fills`: `order_id`(PK, `broker_orders`), `algo_id`, `filled`, `amount`, `settled`(최종 확정 여부), `updated_at`.
+`algo_orders.filled_quantity`·`filled_amount`는 이 표의 합으로 다시 계산한다.
 
 `algo_order_events`: `event_id`, `algo_id`, `at`, `kind`(`placed`/`cancelled`/`filled`/`paused`/`resumed`/`dry_run`/`skip`/`completed`/`expired`/`stopped`/`error`), `message`, `price`, `quantity`.
 
@@ -121,19 +135,27 @@
     "p80": 24.1, "high": 27.5, "current": 22.6, "current_pct": 61, "days": 250},
     "available": true, "error": null}
  ],
+ "etf": false,
  "defaults": {"days": 5, "speed": "patient", "max_participation_pct": 5, "vwap_guard": true, "dry_run": true},
- "capacity": {"quantity": 1200}, "trading_days": ["20261209", "20261210"]}
+ "capacity": {"quantity": 1200}, "start_date": "20261209",
+ "trading_days": ["20261209", "20261210", "..."],
+ "day_choices": {"1": "20261209", "3": "20261211", "5": "20261215", "10": "20261222"}}
 ```
 `limit_price`는 현재 기준값과 `default_param`으로 계산한 값이다. `reference.pair_role`은 기준 종목의 역할이다(`pref_spread`에서 우선주를 거래하면 `common`). `available: false`이면 `error`에 사유를 담는다.
+`trading_days[n-1]`은 `n`거래일 동안 할 때의 종료일, `day_choices`는 고를 수 있는 기간별 종료일이다.
+`pref_spread`에서 같은 보통주에 우선주가 여럿이면 `alternatives`에 다른 우선주가 담긴다.
 
 `POST /api/orders/algo` 요청
 ```json
 {"account_id": "...", "code": "005935", "side": "buy", "quantity": 1000, "days": 5,
  "limit_kind": "pref_spread", "limit_param": 24.1, "speed": "patient",
  "max_participation_pct": 5, "vwap_guard": true, "max_amount": null, "dry_run": true,
- "client_order_id": null}
+ "client_order_id": null, "environment": "live"}
 ```
 → 분할 주문 1건(아래 형태). `days`는 1·3·5·10 중 하나(거래일).
+로그인 세션 요청은 화면에서 확인한 `environment`(`live`/`mock`)가 필수이고 계좌의 환경과 달라지면 거부한다.
+API 키 요청은 키의 주문당 금액 한도를 분할 주문 전체(목표 수량 × 매수는 한도가, 매도는 현재가)에 적용하고, `max_amount`도 그 한도로 묶는다.
+매도는 매도가능수량이 목표 수량 이상이어야 만든다.
 
 `GET /api/orders/algo?account_id=&code=` → `{"algos": [...]}` (진행 중 + 최근 종료 20건)
 `GET /api/orders/algo/{algo_id}` → 분할 주문 + `"events": [...]`(최근 50건, 최신 먼저)

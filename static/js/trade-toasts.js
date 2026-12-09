@@ -7,7 +7,7 @@ const TRADE_TOAST_MS = 5000;
 const TRADE_TOAST_HOVER_MS = 2000;
 const TRADE_TOAST_MAX = 4;
 const TRADE_TOAST_SOUND_KEY = 'vi_trade_toast_sound';
-const TRADE_TOAST_ORIGIN = { hub: '이 화면 주문', api: 'API 주문', external: '외부 주문' };
+const TRADE_TOAST_ORIGIN = { hub: '이 화면 주문', api: 'API 주문', algo: '분할 주문', external: '외부 주문' };
 const TRADE_TOAST_SIDE = { buy: '매수', sell: '매도' };
 
 const TradeToasts = {

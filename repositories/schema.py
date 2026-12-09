@@ -1081,6 +1081,66 @@ CREATE TABLE IF NOT EXISTS broker_orders (
 CREATE INDEX IF NOT EXISTS idx_broker_orders_account ON broker_orders(google_sub, account_id, order_date);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_broker_orders_client ON broker_orders(google_sub, source, client_order_id)
     WHERE client_order_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_broker_orders_source ON broker_orders(google_sub, source);
+
+-- 분할 주문. 자식 주문은 broker_orders(source='algo:<algo_id>')에 남고, 체결 수량은 algo_order_fills에 모은다.
+CREATE TABLE IF NOT EXISTS algo_orders (
+    algo_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    environment TEXT NOT NULL CHECK (environment IN ('live', 'mock')),
+    source TEXT NOT NULL,
+    client_order_id TEXT,
+    stock_code TEXT NOT NULL,
+    stock_name TEXT,
+    side TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
+    target_quantity INTEGER NOT NULL CHECK (target_quantity > 0),
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    limit_kind TEXT NOT NULL,
+    limit_param REAL NOT NULL,
+    speed TEXT NOT NULL CHECK (speed IN ('patient', 'normal')),
+    max_participation_pct REAL NOT NULL DEFAULT 5,
+    vwap_guard INTEGER NOT NULL DEFAULT 1,
+    max_amount REAL,
+    dry_run INTEGER NOT NULL DEFAULT 1,
+    state TEXT NOT NULL CHECK (state IN ('active', 'paused', 'completed', 'expired', 'stopped')),
+    pause_reason TEXT,
+    filled_quantity INTEGER NOT NULL DEFAULT 0,
+    filled_amount REAL NOT NULL DEFAULT 0,
+    day_date TEXT,
+    day_start_filled INTEGER NOT NULL DEFAULT 0,
+    summary_date TEXT,
+    last_action_at TEXT,
+    last_decision TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_algo_orders_user ON algo_orders(google_sub, account_id, state);
+CREATE INDEX IF NOT EXISTS idx_algo_orders_state ON algo_orders(state);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_algo_orders_client ON algo_orders(google_sub, source, client_order_id)
+    WHERE client_order_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS algo_order_fills (
+    order_id INTEGER PRIMARY KEY REFERENCES broker_orders(order_id) ON DELETE CASCADE,
+    algo_id INTEGER NOT NULL REFERENCES algo_orders(algo_id) ON DELETE CASCADE,
+    filled INTEGER NOT NULL DEFAULT 0,
+    amount REAL NOT NULL DEFAULT 0,
+    settled INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_algo_order_fills_algo ON algo_order_fills(algo_id);
+
+CREATE TABLE IF NOT EXISTS algo_order_events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    algo_id INTEGER NOT NULL REFERENCES algo_orders(algo_id) ON DELETE CASCADE,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    message TEXT NOT NULL,
+    price REAL,
+    quantity INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_algo_order_events_algo ON algo_order_events(algo_id, event_id);
 
 CREATE TABLE IF NOT EXISTS household_assets (
     asset_id TEXT PRIMARY KEY,

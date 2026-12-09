@@ -191,6 +191,19 @@ async def _broker_orders(user: str, target: dict, order_date: str, *, force: boo
     return await cached_fetch(_executions, f"{target['account_id']}:{order_date}", load, force=force)
 
 
+async def executions(user: str, account_id: str, order_date: str, *, force: bool = False) -> list[dict]:
+    """그날의 NH 주문체결조회 행(외부 주문 포함). 분할 주문 실행기가 자식 주문 체결을 확정할 때 쓴다."""
+    return await _broker_orders(user, await link(user, account_id), order_date, force=force)
+
+
+async def reconcile(user: str, account_id: str, order_id: int) -> dict:
+    """응답을 못 받은 원장 주문을 다시 대사한다. 이미 주문번호가 있으면 그대로 돌려준다."""
+    order = await ledger.get(user, order_id)
+    if order["broker_order_no"]:
+        return order
+    return await _reconcile(user, await link(user, account_id), order)
+
+
 def _public(order: dict) -> dict:
     return {key: order.get(key) for key in ("order_id", "account_id", "environment", "source", "client_order_id", "stock_code",
                                             "stock_name", "side", "order_type", "quantity", "price", "order_date", "venue",
@@ -337,7 +350,7 @@ async def fill_event(user: str, account_id: str, environment: str, body: dict) -
     if fill["order_no"]:
         mine = await ledger.match_number(user, account_id, fill["order_no"])
         if mine:
-            origin = "api" if mine["source"].startswith("api:") else "hub"
+            origin = "api" if mine["source"].startswith("api:") else "algo" if mine["source"].startswith("algo:") else "hub"
             # 우리가 낸 주문은 원장의 매매 방향이 정본이다. 통보 코드(slbygb) 해석은 외부 체결에만 쓰고,
             # 어긋나면 기록해 둔다(코드 값만 — 계좌·주문번호는 남기지 않는다).
             if fill["side"] != mine["side"]:

@@ -219,6 +219,13 @@ async def app_lifespan(app: FastAPI, settings: AppSettings, runtime: RuntimeStat
             realized_stop = asyncio.Event()
             tasks.append((asyncio.create_task(realized_pnl.run_loop(realized_stop, interval_seconds=realized_interval), name="nh-realized-pnl"), realized_stop))
 
+        # 분할 주문 실행기. NH_ALGO_ORDERS=0이면 새 주문을 내지 않는다(저장된 분할 주문 조회·제어는 유지).
+        if os.environ.get("NH_ALGO_ORDERS", "1") != "0":
+            from services.brokers import algo_orders
+
+            algo_stop = asyncio.Event()
+            tasks.append((asyncio.create_task(algo_orders.run_loop(algo_stop), name="nh-algo-orders"), algo_stop))
+
         sd_notify("READY=1")
         from services.quant.service import run_loop as run_quant
 
