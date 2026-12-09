@@ -20,7 +20,7 @@ _UPDATABLE = frozenset({"state", "pause_reason", "dry_run", "day_date", "day_sta
 _COLUMNS = ("algo_id,account_id,environment,source,client_order_id,stock_code,stock_name,side,target_quantity,start_date,"
             "end_date,limit_kind,limit_param,speed,max_participation_pct,vwap_guard,max_amount,dry_run,state,pause_reason,"
             "filled_quantity,filled_amount,day_date,day_start_filled,summary_date,last_action_at,last_decision,"
-            "created_at,updated_at,google_sub")
+            "switch_id,leg,created_at,updated_at,google_sub")
 
 
 class AlgoNotFound(BrokerError):
@@ -92,7 +92,7 @@ async def list_for(user: str, account_id: str, *, code: str | None = None, sourc
                    recent: int = 20) -> list[dict]:
     """진행 중(활성·일시정지) 전부와 최근 종료 `recent`건."""
     db = await get_db()
-    where, args = "google_sub=? AND account_id=?", [user, account_id]
+    where, args = "google_sub=? AND account_id=? AND switch_id IS NULL", [user, account_id]
     if code:
         where += " AND stock_code=?"
         args.append(code)
@@ -112,9 +112,9 @@ async def runnable() -> list[dict]:
     """실행기가 돌볼 분할 주문: 활성 전부와, 아직 정산하지 못한 자식 주문이 남은 일시정지·종료 건."""
     db = await get_db()
     rows = await (await db.execute(
-        f"SELECT {_COLUMNS} FROM algo_orders a WHERE state='active' OR EXISTS ("
+        f"SELECT {_COLUMNS} FROM algo_orders a WHERE a.switch_id IS NULL AND (state='active' OR EXISTS ("
         "SELECT 1 FROM broker_orders b LEFT JOIN algo_order_fills f ON f.order_id=b.order_id "
-        "WHERE b.google_sub=a.google_sub AND b.source='algo:'||a.algo_id AND COALESCE(f.settled,0)=0) "
+        "WHERE b.google_sub=a.google_sub AND b.source='algo:'||a.algo_id AND COALESCE(f.settled,0)=0)) "
         "ORDER BY algo_id")).fetchall()
     return [_row(row) for row in rows]
 

@@ -1113,6 +1113,8 @@ CREATE TABLE IF NOT EXISTS algo_orders (
     summary_date TEXT,
     last_action_at TEXT,
     last_decision TEXT,
+    switch_id INTEGER,
+    leg TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -1141,6 +1143,41 @@ CREATE TABLE IF NOT EXISTS algo_order_events (
     quantity INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_algo_order_events_algo ON algo_order_events(algo_id, event_id);
+
+-- 교체 매매(분할 주문 2단계). 두 다리(sell_algo_id, buy_algo_id)를 묶어 실현 조건과 미매칭 한도를 지킨다.
+CREATE TABLE IF NOT EXISTS algo_switches (
+    switch_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    environment TEXT NOT NULL CHECK (environment IN ('live', 'mock')),
+    source TEXT NOT NULL,
+    client_order_id TEXT,
+    pair_kind TEXT NOT NULL CHECK (pair_kind IN ('pref_spread', 'holding_nav')),
+    pair_id TEXT NOT NULL,
+    sell_role TEXT NOT NULL,
+    buy_role TEXT NOT NULL,
+    sell_code TEXT NOT NULL,
+    sell_name TEXT,
+    buy_code TEXT NOT NULL,
+    buy_name TEXT,
+    param REAL NOT NULL,
+    sell_algo_id INTEGER NOT NULL REFERENCES algo_orders(algo_id),
+    buy_algo_id INTEGER NOT NULL REFERENCES algo_orders(algo_id),
+    speed TEXT NOT NULL CHECK (speed IN ('patient', 'normal')),
+    dry_run INTEGER NOT NULL DEFAULT 1,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('active', 'paused', 'completed', 'expired', 'stopped')),
+    pause_reason TEXT,
+    summary_date TEXT,
+    last_decision TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_algo_switches_user ON algo_switches(google_sub, account_id, state);
+CREATE INDEX IF NOT EXISTS idx_algo_switches_state ON algo_switches(state);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_algo_switches_client ON algo_switches(google_sub, source, client_order_id)
+    WHERE client_order_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS household_assets (
     asset_id TEXT PRIMARY KEY,
@@ -1355,6 +1392,9 @@ CORE_COLUMN_MIGRATIONS: tuple[ColumnSpec, ...] = (
     # 국내주식 주문 시장(SOR·KRX·NXT)과 SOR 자주문번호(KRX·NXT, 쉼표 구분). 이전 주문은 모두 KRX였다.
     ("broker_orders", "venue", "TEXT NOT NULL DEFAULT 'KRX'"),
     ("broker_orders", "child_order_nos", "TEXT"),
+    # 교체 매매(분할 주문 2단계) 다리 식별 열. 일반 분할 주문은 NULL.
+    ("algo_orders", "switch_id", "INTEGER"),
+    ("algo_orders", "leg", "TEXT"),
     ("broker_cash_reviews", "source_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("broker_cash_review_state", "trade_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("broker_cash_reviews", "trade_amount", "REAL"),
