@@ -34,7 +34,7 @@ from repositories import account_holdings, user_settings
 from repositories import algo_suggestions as repo
 from repositories import telegram_bot as telegram_bot_repo
 from repositories.broker_secrets import BrokerError
-from services.brokers import algo_orders, stock_orders
+from services.brokers import algo_orders, algo_switches, stock_orders
 from services.brokers import algo_references as refs
 from services.notifications import telegram, telegram_refs
 
@@ -65,6 +65,9 @@ _CHOICES = frozenset({"q1", "q2", "skip", "mute"})
 _NH_ERRORS = (BrokerError, httpx.HTTPError, ValueError, TypeError, KeyError, TimeoutError)
 _CREATE_ERRORS = (httpx.HTTPError, ValueError, TypeError, KeyError, ImportError, TimeoutError)
 _LOOP_ERRORS = (DBError, sqlite3.Error, httpx.HTTPError, BrokerError, OSError)
+
+# 사용자별 검사 시작 위치 — 20짝 예산이 앞선 보유 종목에서 소진돼도 다음 회차에 이어서 검사한다.
+_scan_cursor: dict[str, int] = {}
 
 
 def _norm_code(code: Any) -> str:
@@ -257,8 +260,6 @@ async def _evaluate_switch_pairs(
     today,
     budget: list[int],
 ) -> list[dict[str, Any]]:
-    if not (hasattr(refs, "switch_pairs") and hasattr(refs, "pair_inputs") and hasattr(refs, "pair_band")):
-        return []
     try:
         pairs = await refs.switch_pairs(user, account_id, code)
     except _NH_ERRORS:
@@ -321,6 +322,7 @@ async def _evaluate_switch_pairs(
             "held_qty": held_qty,
             "sell_price": sell_price,
             "buy_price": buy_price,
+            "weight_pct": _finite_num(inputs.get("weight_pct")),
             "extremity": _extremity(high_side, metric, default_param, band),
         })
     return found
@@ -410,13 +412,19 @@ async def _evaluate_buy_candidates(
             "band": band,
             "held_qty": held_qty,
             "price": price,
+            "weight_pct": None,
             "extremity": _extremity(high_side, metric, default_param, band),
         })
     return found
 
 
-def _priority_key(candidate: dict[str, Any]) -> tuple[int, tuple[float, float], int]:
-    return (1 if candidate["kind"] == "switch" else 0, candidate["extremity"], int(candidate["held_qty"]))
+def _priority_key(candidate: dict[str, Any]) -> tuple[int, tuple[float, float], float, int]:
+    weight = (
+        float(candidate["weight_pct"])
+        if candidate.get("sell_role") == "holding" and candidate.get("weight_pct") is not None
+        else 0.0
+    )
+    return (1 if candidate["kind"] == "switch" else 0, candidate["extremity"], weight, int(candidate["held_qty"]))
 
 
 async def _send_candidate(
@@ -519,18 +527,11 @@ async def scan_user(user: str, token: str, chat_id: str, *, now: datetime | None
     if not accounts:
         return 0
 
-    budget = [0]
-    book_cache: dict[tuple[str, str], dict[str, Any] | None] = {}
-    by_stock: dict[str, list[dict[str, Any]]] = {}
-
+    entries: list[tuple[str, str, str, int]] = []
     for acc in accounts:
-        if budget[0] >= MAX_PAIRS_PER_SCAN:
-            break
         account_id = acc["account_id"]
         positions = await account_holdings.list_positions(user, account_id)
         for pos in positions:
-            if budget[0] >= MAX_PAIRS_PER_SCAN:
-                break
             code = _norm_code(pos.get("stock_code"))
             if not order_rules.STOCK_CODE.fullmatch(code):
                 continue
@@ -538,13 +539,33 @@ async def scan_user(user: str, token: str, chat_id: str, *, now: datetime | None
             if held_qty <= 0:
                 continue
             stock_name = str(pos.get("stock_name") or code).strip()
-            switch_hits = await _evaluate_switch_pairs(user, account_id, code, stock_name, held_qty, today, budget)
-            buy_hits = await _evaluate_buy_candidates(
-                user, account_id, code, stock_name, held_qty, today, budget, book_cache
-            )
-            if switch_hits or buy_hits:
-                by_stock.setdefault(code, []).extend(switch_hits)
-                by_stock[code].extend(buy_hits)
+            entries.append((account_id, code, stock_name, held_qty))
+    if not entries:
+        return 0
+
+    budget = [0]
+    book_cache: dict[tuple[str, str], dict[str, Any] | None] = {}
+    by_stock: dict[str, list[dict[str, Any]]] = {}
+
+    total_entries = len(entries)
+    start = _scan_cursor.get(user, 0) % total_entries
+    checked = 0
+    for offset in range(total_entries):
+        if budget[0] >= MAX_PAIRS_PER_SCAN:
+            break
+        account_id, code, stock_name, held_qty = entries[(start + offset) % total_entries]
+        if await repo.is_stock_in_cooldown(user, code, today, cooldown_days=COOLDOWN_DAYS):
+            checked += 1
+            continue
+        switch_hits = await _evaluate_switch_pairs(user, account_id, code, stock_name, held_qty, today, budget)
+        buy_hits = await _evaluate_buy_candidates(
+            user, account_id, code, stock_name, held_qty, today, budget, book_cache
+        )
+        if switch_hits or buy_hits:
+            by_stock.setdefault(code, []).extend(switch_hits)
+            by_stock[code].extend(buy_hits)
+        checked += 1
+    _scan_cursor[user] = (start + checked) % total_entries
 
     if not by_stock:
         return 0
@@ -560,6 +581,8 @@ async def scan_user(user: str, token: str, chat_id: str, *, now: datetime | None
         if sent_today >= MAX_DAILY_PER_USER:
             break
         for candidate in group:
+            if await repo.is_stock_in_cooldown(user, candidate["stock_code"], today, cooldown_days=COOLDOWN_DAYS):
+                break
             if await repo.is_blocked(user, candidate["target_key"], today, cooldown_days=COOLDOWN_DAYS):
                 continue
             if await _send_candidate(user, token, chat_id, candidate, now=current):
@@ -673,8 +696,6 @@ async def handle_callback(
         link = await stock_orders.link(google_sub, row["account_id"])
         environment = link["environment"]
         if row["kind"] == "switch":
-            from services.brokers import algo_switches
-
             request_body = {
                 "account_id": row["account_id"],
                 "environment": environment,
