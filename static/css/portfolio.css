@@ -4385,3 +4385,94 @@ body.pf-memo-col-visible:not(.pf-mobile-simple) .pf-memo-badge { display: none !
 /* 🔔 알림 창의 체결 알림 팝업 설정 (portfolio-alerts.js) */
 .pf-alert-trade-toasts label { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:14px; cursor:pointer; }
 .pf-alert-trade-toasts input[type="checkbox"] { width:18px; height:18px; }
+
+/* NH 국내주식 분할 주문 (portfolio-algo-order.js) */
+.pf-order-modes { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.pf-order-modes[hidden], .pf-order-mode-panel[hidden], .pf-algo-kind-detail[hidden], .pf-algo-band[hidden], .pf-algo-confirm[hidden], .pf-algo-list[hidden], .pf-algo-events[hidden] { display:none; }
+.pf-order-modes button { min-height:36px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text-secondary); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.pf-order-modes button[aria-pressed="true"] { border-color:var(--primary); background:var(--hover-bg); color:var(--primary); font-weight:700; }
+.pf-order-mode-panel { display:grid; gap:12px; min-width:0; }
+.pf-algo-group { display:grid; gap:6px; min-width:0; }
+.pf-algo-label { font-size:13px; font-weight:600; color:var(--text); }
+.pf-algo-days { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }
+.pf-algo-days button { min-height:36px; padding:4px 6px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-size:13px; cursor:pointer; }
+.pf-algo-days button[aria-pressed="true"] { border-color:var(--primary); background:var(--hover-bg); color:var(--primary); font-weight:700; }
+.pf-algo-note { margin:0; font-variant-numeric:tabular-nums; }
+.pf-algo-kinds { display:grid; gap:6px; min-width:0; }
+.pf-algo-kind-item { display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); font-size:13px; cursor:pointer; min-width:0; }
+.pf-algo-kind-item.is-selected { border-color:var(--primary); background:var(--hover-bg); }
+.pf-algo-kind-item.is-disabled { opacity:.55; cursor:not-allowed; }
+.pf-algo-kind-item input { margin-top:2px; flex-shrink:0; }
+.pf-algo-kind-body { display:grid; gap:2px; min-width:0; overflow-wrap:anywhere; }
+.pf-algo-kind-error { color:var(--text-secondary); font-size:12px; }
+.pf-algo-kind-detail { display:grid; gap:8px; padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-muted); min-width:0; }
+.pf-algo-kind-detail input[type="number"], .pf-algo-advanced-body input[type="number"] { width:100%; min-width:0; min-height:38px; padding:6px 10px; box-sizing:border-box; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:15px; font-variant-numeric:tabular-nums; text-align:right; }
+.pf-algo-ref { margin:0; font-variant-numeric:tabular-nums; }
+.pf-algo-limit-line { margin:0; font-size:13px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.pf-algo-limit-line strong { font-size:15px; }
+.pf-algo-limit-note { display:block; color:var(--text-secondary); font-size:12px; }
+.pf-algo-limit-err { color:var(--warning); font-size:12.5px; }
+.pf-algo-band { display:grid; gap:6px; padding-top:4px; border-top:1px solid var(--border); min-width:0; }
+.pf-algo-band-text { margin:0; font-size:12.5px; color:var(--text); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.pf-algo-band-bar { position:relative; height:12px; border-radius:999px; background:var(--surface); border:1px solid var(--border); }
+.pf-algo-band-range { position:absolute; top:1px; bottom:1px; border-radius:999px; background:color-mix(in srgb, var(--primary) 24%, transparent); }
+.pf-algo-band-tick { position:absolute; top:0; bottom:0; width:2px; transform:translateX(-1px); background:var(--text-secondary); opacity:.65; }
+.pf-algo-band-tick.is-mid { background:var(--text); opacity:.9; }
+.pf-algo-band-current { position:absolute; top:-2px; bottom:-2px; width:8px; margin-left:-4px; border-radius:999px; background:var(--primary); border:1px solid var(--surface); }
+.pf-algo-band-legend { margin:0; font-size:11.5px; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+.pf-algo-speeds { display:grid; gap:6px; margin:0; padding:0; border:0; min-width:0; }
+.pf-algo-speeds legend { margin-bottom:6px; }
+.pf-algo-speed-opt { display:flex; align-items:flex-start; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); font-size:13px; cursor:pointer; min-width:0; }
+.pf-algo-speed-opt input { margin-top:2px; flex-shrink:0; }
+.pf-algo-speed-opt span { display:grid; gap:2px; min-width:0; }
+.pf-algo-speed-opt small { color:var(--text-secondary); font-size:12px; line-height:1.4; }
+.pf-algo-advanced { border:1px solid var(--border); border-radius:8px; padding:8px 10px; background:var(--surface); min-width:0; }
+.pf-algo-advanced summary { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; font-weight:600; cursor:pointer; }
+.pf-algo-mode-tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; }
+.pf-algo-mode-tag.is-dry-run { background:var(--surface-muted); color:var(--text-secondary); }
+.pf-algo-mode-tag.is-live { background:var(--danger-tint); color:var(--danger); }
+.pf-algo-advanced-body { display:grid; gap:10px; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); min-width:0; }
+.pf-algo-check { display:flex; align-items:flex-start; gap:8px; font-size:13px; line-height:1.4; cursor:pointer; }
+.pf-algo-check input { margin-top:2px; flex-shrink:0; width:16px; height:16px; }
+.pf-algo-cards { display:grid; gap:10px; min-width:0; }
+.pf-algo-card { display:grid; gap:8px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface); font-size:13px; min-width:0; }
+.pf-algo-card-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
+.pf-algo-card-title { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.pf-algo-card-title .is-buy { color:var(--up); }
+.pf-algo-card-title .is-sell { color:var(--down); }
+.pf-algo-card-id { color:var(--text-secondary); font-size:12px; font-variant-numeric:tabular-nums; }
+.pf-algo-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700; background:var(--surface-muted); color:var(--text-secondary); }
+.pf-algo-badge.is-active { background:color-mix(in srgb, var(--success) 16%, transparent); color:var(--success); }
+.pf-algo-badge.is-paused { background:color-mix(in srgb, var(--warning) 18%, transparent); color:var(--warning); }
+.pf-algo-badge.is-completed { background:color-mix(in srgb, var(--primary) 16%, transparent); color:var(--primary); }
+.pf-algo-badge.is-stopped { background:var(--danger-tint); color:var(--danger); }
+.pf-algo-badge.is-dry-run { background:var(--surface-muted); color:var(--text); border:1px dashed var(--border); }
+.pf-algo-progress-row { display:flex; align-items:center; gap:10px; min-width:0; }
+.pf-algo-progress { flex:1; min-width:0; height:8px; border-radius:999px; background:var(--surface-muted); overflow:hidden; }
+.pf-algo-progress-fill { display:block; height:100%; border-radius:999px; background:var(--primary); }
+.pf-algo-progress-text { font-size:12.5px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.pf-algo-meta { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px 10px; margin:0; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.pf-algo-meta dt { color:var(--text-secondary); font-size:11.5px; }
+.pf-algo-meta dd { margin:2px 0 0; font-weight:600; overflow-wrap:anywhere; }
+.pf-algo-meta dd small { display:block; font-weight:400; color:var(--text-secondary); }
+.pf-algo-working, .pf-algo-pause-reason, .pf-algo-decision { margin:0; font-size:12.5px; line-height:1.45; overflow-wrap:anywhere; }
+.pf-algo-working { font-variant-numeric:tabular-nums; color:var(--text); }
+.pf-algo-pause-reason { color:var(--warning); }
+.pf-algo-decision { color:var(--text-secondary); }
+.pf-algo-decision small { font-variant-numeric:tabular-nums; }
+.pf-algo-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.pf-algo-actions button { min-height:34px; padding:4px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; cursor:pointer; }
+.pf-algo-actions button.is-danger { border-color:var(--danger); color:var(--danger); }
+.pf-algo-actions button.is-primary { border-color:var(--primary); color:var(--primary); font-weight:600; }
+.pf-algo-actions button:disabled { opacity:.5; cursor:default; }
+.pf-algo-events { padding-top:8px; border-top:1px solid var(--border); min-width:0; }
+.pf-algo-event-list { margin:0; padding:0; list-style:none; display:grid; gap:6px; }
+.pf-algo-event { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; font-size:12px; line-height:1.45; overflow-wrap:anywhere; }
+.pf-algo-event-at { color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+.pf-algo-event-kind { padding:1px 6px; border-radius:4px; background:var(--surface-muted); color:var(--text); font-weight:600; }
+.pf-algo-event.is-error .pf-algo-event-kind { background:var(--danger-tint); color:var(--danger); }
+.pf-algo-event.is-filled .pf-algo-event-kind { background:color-mix(in srgb, var(--success) 16%, transparent); color:var(--success); }
+@media (max-width:720px) {
+  .pf-algo-meta { grid-template-columns:1fr; }
+  .pf-algo-kind-detail input[type="number"], .pf-algo-advanced-body input[type="number"] { font-size:16px; }
+}

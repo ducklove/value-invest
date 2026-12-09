@@ -18,7 +18,7 @@ const PF_ORDER_VENUES = ['SOR', 'KRX', 'NXT'];
 const PF_ORDER_VENUE_HELP = { SOR: 'KRX·NXT 중 유리한 시장으로 자동 주문', KRX: '한국거래소', NXT: '넥스트레이드' };
 
 const PfOrder = {
-  code: null, name: null, accounts: null, accountId: null, book: null, side: 'buy', capacity: null,
+  code: null, name: null, accounts: null, accountId: null, book: null, side: 'buy', mode: 'normal', capacity: null,
   venue: null, venueChosen: false, venues: null,
   pending: null, busy: false, generation: 0, feed: 'idle', wsAt: 0, restAt: 0, pollTimer: null, todayTimer: null, priceTouched: false,
 };
@@ -93,7 +93,8 @@ async function pfOpenBrokerOrder(code, options = {}) {
   _pfOrdEl('Price').value = PfOrder.priceTouched ? String(Number(options.price)) : '';
   _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="limit"]').checked = true;
   _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="market"]').disabled = false;
-  pfOrderSetSide(options.side === 'sell' ? 'sell' : 'buy', { keepPrice: true });
+  pfOrderSetMode(options.mode === 'algo' ? 'algo' : 'normal', { silent: true });
+  pfOrderSetSide(options.side === 'sell' ? 'sell' : 'buy', { keepPrice: true, silent: true });
   pfOrderTypeChanged();
   _pfOrdEl('Fields').disabled = true;
   pfOrderRenderFeed();
@@ -118,6 +119,7 @@ async function pfOpenBrokerOrder(code, options = {}) {
     _pfOrdStatus('');
     pfOrderStartFeed();
     pfOrderLoadToday();
+    if (typeof pfAlgoOrderOnOpen === 'function') pfAlgoOrderOnOpen();
   } catch (error) {
     if (generation === PfOrder.generation) _pfOrdStatus(error.message);
   }
@@ -153,7 +155,7 @@ async function pfOrderAccountChanged() {
   const accountId = select.value;
   pfOrderStopFeed();
   if (typeof QuoteManager !== 'undefined') QuoteManager.watchOrderbook(null, null);
-  await pfOpenBrokerOrder(PfOrder.code, { accountId, name: PfOrder.name, side: PfOrder.side,
+  await pfOpenBrokerOrder(PfOrder.code, { accountId, name: PfOrder.name, side: PfOrder.side, mode: PfOrder.mode,
     venue: PfOrder.venueChosen ? PfOrder.venue : undefined });
 }
 
@@ -341,7 +343,30 @@ function pfOrderOnFill(fill) {
   PfOrder.todayTimer = setTimeout(() => pfOrderLoadToday(true), 800);
 }
 
-function pfOrderSetSide(side, { keepPrice = false } = {}) {
+function pfOrderSetMode(mode, { silent = false } = {}) {
+  const algoAvailable = typeof pfAlgoOrderSetMode === 'function';
+  PfOrder.mode = mode === 'algo' && algoAvailable ? 'algo' : 'normal';
+  const modes = _pfOrdEl('Modes');
+  if (modes) {
+    for (const button of modes.querySelectorAll('[data-order-mode]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.orderMode === PfOrder.mode));
+    }
+  }
+  const isAlgo = PfOrder.mode === 'algo';
+  if (_pfOrdEl('NormalFields')) _pfOrdEl('NormalFields').hidden = isAlgo;
+  if (_pfOrdEl('AlgoFields')) _pfOrdEl('AlgoFields').hidden = !isAlgo;
+  if (_pfOrdEl('Today')) _pfOrdEl('Today').hidden = isAlgo;
+  if (_pfOrdEl('AlgoList')) _pfOrdEl('AlgoList').hidden = !isAlgo;
+  if (!isAlgo && _pfOrdEl('AlgoConfirm')) { _pfOrdEl('AlgoConfirm').innerHTML = ''; _pfOrdEl('AlgoConfirm').hidden = true; }
+  if (!isAlgo && _pfOrdEl('AlgoSubmit')) _pfOrdEl('AlgoSubmit').hidden = true;
+  if (isAlgo) _pfOrdClearConfirm();
+  if (!silent) {
+    _pfOrdStatus('');
+    if (algoAvailable) pfAlgoOrderSetMode(PfOrder.mode);
+  }
+}
+
+function pfOrderSetSide(side, { keepPrice = false, silent = false } = {}) {
   PfOrder.side = side === 'sell' ? 'sell' : 'buy';
   for (const button of _pfOrdEl('Sides').querySelectorAll('[data-order-side]')) {
     button.setAttribute('aria-pressed', String(button.dataset.orderSide === PfOrder.side));
@@ -358,6 +383,7 @@ function pfOrderSetSide(side, { keepPrice = false } = {}) {
   }
   _pfOrdClearConfirm();
   pfOrderRenderAmount();
+  if (!silent && typeof pfAlgoOrderOnSideChange === 'function') pfAlgoOrderOnSideChange(PfOrder.side);
 }
 
 function pfOrderTypeChanged() {
@@ -390,6 +416,10 @@ function pfOrderStep(direction) {
 
 function pfOrderPickPrice(price) {
   if (!Number.isFinite(price) || price <= 0) return;
+  if (PfOrder.mode === 'algo') {
+    if (typeof pfAlgoOrderPickPrice === 'function') pfAlgoOrderPickPrice(price);
+    return;
+  }
   _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="limit"]').checked = true;
   pfOrderTypeChanged();
   PfOrder.priceTouched = true;
@@ -465,6 +495,10 @@ function pfOrderRequest() {
 
 function pfOrderReview(event) {
   event?.preventDefault();
+  if (PfOrder.mode === 'algo') {
+    if (typeof pfAlgoOrderReview === 'function') pfAlgoOrderReview();
+    return;
+  }
   try {
     const request = pfOrderRequest();
     const account = _pfOrdAccount();
@@ -594,6 +628,7 @@ function pfOrderCleanup() {
   clearTimeout(PfOrder.todayTimer);
   PfOrder.feed = 'idle';
   if (typeof QuoteManager !== 'undefined') QuoteManager.watchOrderbook(null, null);
+  if (typeof pfAlgoOrderCleanup === 'function') pfAlgoOrderCleanup();
 }
 
 function pfCloseBrokerOrder() {
@@ -692,6 +727,7 @@ _pfOrdEl('Account').addEventListener('change', pfOrderAccountChanged);
 _pfOrdEl('Form').addEventListener('submit', pfOrderReview);
 _pfOrdEl('Form').addEventListener('change', event => { if (event.target.name === 'pfOrderType') pfOrderTypeChanged(); });
 _pfOrdEl('Form').addEventListener('input', event => {
+  if (PfOrder.mode === 'algo') return;
   if (event.target.id === 'pfOrderPrice') PfOrder.priceTouched = true;
   _pfOrdClearConfirm();
   pfOrderRenderAmount();
@@ -699,6 +735,8 @@ _pfOrdEl('Form').addEventListener('input', event => {
 _pfOrdEl('Max').addEventListener('click', pfOrderLoadCapacity);
 _pfOrdEl('Submit').addEventListener('click', pfOrderSubmit);
 _pfOrdEl('Dialog').addEventListener('click', event => {
+  const mode = event.target.closest('[data-order-mode]');
+  if (mode) { pfOrderSetMode(mode.dataset.orderMode); return; }
   const side = event.target.closest('[data-order-side]');
   if (side) { pfOrderSetSide(side.dataset.orderSide); return; }
   const venue = event.target.closest('[data-order-venue]');
