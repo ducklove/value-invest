@@ -21,7 +21,12 @@ router = APIRouter()
 StockCode = Annotated[str, StringConstraints(pattern=r"^[0-9][0-9A-Za-z]{5}$")]
 ClientOrderId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._:-]{1,64}$")]
 Venue = Literal["SOR", "KRX", "NXT"]
-NOTIFY_SETTINGS = {"popup": "order_fill_popup", "sound": "order_fill_sound", "external": "order_fill_external"}
+NOTIFY_SETTINGS = {
+    "popup": "order_fill_popup",
+    "sound": "order_fill_sound",
+    "external": "order_fill_external",
+    "suggest": "algo_suggest",
+}
 KEY_MIN_INTERVAL = 1.0
 _key_calls: dict[str, float] = {}
 
@@ -94,6 +99,7 @@ class NotifySettings(BaseModel):
     popup: bool | None = None
     sound: bool | None = None
     external: bool | None = None
+    suggest: bool | None = None
 
 
 @router.get("/api/orders/accounts")

@@ -1188,6 +1188,36 @@ CREATE TABLE IF NOT EXISTS telegram_message_refs (
     PRIMARY KEY (bot_key, chat_id, message_id)
 );
 CREATE INDEX IF NOT EXISTS idx_telegram_message_refs_created ON telegram_message_refs(created_at);
+
+-- 분할 주문·교체 매매 텔레그램 제안(3단계). 봇 버튼 클릭 시 소유자·당일·중복 탭을 검증한다.
+CREATE TABLE IF NOT EXISTS algo_suggestions (
+    suggestion_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('switch', 'buy')),
+    target_key TEXT NOT NULL,
+    stock_code TEXT NOT NULL,
+    stock_name TEXT,
+    pair_code TEXT,
+    pair_name TEXT,
+    pair_kind TEXT NOT NULL,
+    sell_role TEXT,
+    param REAL NOT NULL,
+    metric REAL NOT NULL,
+    band TEXT,
+    choices TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'accepting', 'accepted', 'failed', 'dismissed', 'muted', 'expired')),
+    result_kind TEXT,
+    result_id INTEGER,
+    quiet_until TEXT,
+    message_ref TEXT,
+    created_at TEXT NOT NULL,
+    decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_algo_suggestions_target
+    ON algo_suggestions(google_sub, target_key, created_at);
+CREATE INDEX IF NOT EXISTS idx_algo_suggestions_user_created
+    ON algo_suggestions(google_sub, created_at);
 """
 
 

@@ -18,7 +18,7 @@ const TradeToasts = {
   seen: [],
 };
 
-function tradeToastDefaults() { return { popup: true, sound: true, external: true }; }
+function tradeToastDefaults() { return { popup: true, sound: true, external: true, suggest: true }; }
 
 async function tradeToastSettings(force = false) {
   if (TradeToasts.settings && !force) return TradeToasts.settings;

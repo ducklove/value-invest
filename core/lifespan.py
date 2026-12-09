@@ -226,6 +226,15 @@ async def app_lifespan(app: FastAPI, settings: AppSettings, runtime: RuntimeStat
             algo_stop = asyncio.Event()
             tasks.append((asyncio.create_task(algo_orders.run_loop(algo_stop), name="nh-algo-orders"), algo_stop))
 
+            # 분할 주문·교체 매매 텔레그램 제안. NH_ALGO_ORDERS=0 또는 NH_ALGO_SUGGEST=0이면 띄우지 않는다.
+            if os.environ.get("NH_ALGO_SUGGEST", "1") != "0":
+                from services.brokers import algo_suggestions
+
+                suggest_stop = asyncio.Event()
+                tasks.append(
+                    (asyncio.create_task(algo_suggestions.run_loop(suggest_stop), name="nh-algo-suggestions"), suggest_stop)
+                )
+
         sd_notify("READY=1")
         from services.quant.service import run_loop as run_quant
 
