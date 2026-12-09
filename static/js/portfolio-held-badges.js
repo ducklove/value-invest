@@ -3,6 +3,7 @@
 // immediately; direct visits can still use the credentialed API when available.
 (() => {
   const endpoint = new URL('/api/portfolio/held-codes', document.currentScript.src).href;
+  const showQuantity = document.currentScript.hasAttribute('data-show-quantity');
   const selector = '[data-portfolio-code]';
   let codes = new Set();
   let quantities = new Map();
@@ -52,7 +53,7 @@
       .map(normalize).filter(code => codes.has(code)))];
   }
 
-  function tooltip(label, matches) {
+  function renderBadge(badge, label, matches) {
     const quantity = matches.every(code => quantities.has(code))
       ? matches.reduce((sum, code) => sum + quantities.get(code), 0) : undefined;
     const price = Number(label.dataset.portfolioPrice);
@@ -63,7 +64,10 @@
     const quantityText = quantity == null ? '확인 불가' : `${quantity.toLocaleString('ko-KR', { maximumFractionDigits: 20 })}주`;
     const valueText = quantity != null && currencyValid && Number.isFinite(price) && price > 0 && Number.isFinite(value)
       ? `${value.toLocaleString('ko-KR', { maximumFractionDigits: digits })}${currency === 'KRW' ? '원' : ' ' + currency}` : '확인 불가';
-    return `보유수량: ${quantityText}\n평가액: ${valueText}\n화면 현재가 기준${hasSnapshot ? ' · 수량은 링크를 연 시점 기준' : ''}`;
+    const caption = showQuantity && quantity != null ? `보유 ${quantityText}` : '보유';
+    if (badge.textContent !== caption) badge.textContent = caption;
+    badge.title = `보유수량: ${quantityText}\n평가액: ${valueText}\n화면 현재가 기준${hasSnapshot ? ' · 수량은 링크를 연 시점 기준' : ''}`;
+    badge.setAttribute('aria-label', `보유 · ${badge.title}`);
   }
 
   const observer = new MutationObserver(render);
@@ -78,11 +82,9 @@
         if (!badge) {
           badge = document.createElement('span');
           badge.className = 'portfolio-held-badge';
-          badge.textContent = '보유';
           label.appendChild(badge);
         }
-        badge.title = tooltip(label, matches);
-        badge.setAttribute('aria-label', `보유 · ${badge.title}`);
+        renderBadge(badge, label, matches);
       }
     });
     observer.observe(document.body, {

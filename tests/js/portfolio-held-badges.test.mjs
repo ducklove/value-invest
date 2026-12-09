@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom';
 
 const source = readFileSync(new URL('../../static/js/portfolio-held-badges.js', import.meta.url), 'utf8');
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
-function setup(fetch, fragment = '') {
+function setup(fetch, fragment = '', showQuantity = false) {
   const dom = new JSDOM(`<body><div id="list">
     <span data-portfolio-code="005930.KS" data-portfolio-price="75000">보통주</span>
     <span data-portfolio-code="005935.KS" data-portfolio-price="60000">우선주</span>
@@ -15,6 +15,7 @@ function setup(fetch, fragment = '') {
   });
   dom.window.fetch = fetch;
   const script = dom.window.document.createElement('script');
+  if (showQuantity) script.setAttribute('data-show-quantity', '');
   script.src = 'https://hub.example/js/portfolio-held-badges.js?v=1';
   Object.defineProperty(dom.window.document, 'currentScript', { value: script });
   dom.window.eval(source);
@@ -130,6 +131,7 @@ test('snapshot quantities produce formatted tooltips and valuation follows live 
   await tick();
   const label = dom.window.document.querySelector('[data-portfolio-code="005930.KS"]');
   const badge = label.querySelector('.portfolio-held-badge');
+  assert.equal(badge.textContent, '보유');
   assert.equal(badge.title, '보유수량: 1,234.5주\n평가액: 92,587,500원\n화면 현재가 기준 · 수량은 링크를 연 시점 기준');
   assert.ok(badge.getAttribute('aria-label').includes('92,587,500원'));
   assert.equal(dom.window.location.hash, '');
@@ -144,18 +146,21 @@ test('snapshot quantities produce formatted tooltips and valuation follows live 
 
 test('API quantities update on refresh, while legacy links and invalid data never fabricate zero valuations', async t => {
   let quantity = 2;
-  const dom = setup(async () => ({ok: true, json: async () => ({codes: ['005930'], quantities: {'005930': quantity}})}));
+  const dom = setup(async () => ({ok: true, json: async () => ({codes: ['005930'], quantities: {'005930': quantity}})}), '', true);
   t.after(() => { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); });
   await tick();
   assert.ok(dom.window.document.querySelector('.portfolio-held-badge').title.includes('평가액: 150,000원'));
+  assert.equal(dom.window.document.querySelector('.portfolio-held-badge').textContent, '보유 2주');
   quantity = 3;
   dom.window.dispatchEvent(new dom.window.Event('focus'));
   await tick();
   assert.ok(dom.window.document.querySelector('.portfolio-held-badge').title.includes('평가액: 225,000원'));
+  assert.equal(dom.window.document.querySelector('.portfolio-held-badge').textContent, '보유 3주');
   for (const fragment of ['#vc-held=005930', '#vc-held=005930:-1', '#vc-held=005930:Infinity']) {
-    const legacy = setup(async () => { throw new Error('must not fetch'); }, fragment);
+    const legacy = setup(async () => { throw new Error('must not fetch'); }, fragment, true);
     await tick();
     assert.ok(legacy.window.document.querySelector('.portfolio-held-badge').title.includes('보유수량: 확인 불가\n평가액: 확인 불가'));
+    assert.equal(legacy.window.document.querySelector('.portfolio-held-badge').textContent, '보유');
     legacy.window.dispatchEvent(new legacy.window.Event('pagehide'));
     legacy.window.close();
   }
