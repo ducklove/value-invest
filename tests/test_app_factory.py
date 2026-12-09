@@ -57,6 +57,18 @@ class AppFactoryTests(unittest.IsolatedAsyncioTestCase):
             put_paths.index("/api/portfolio/{stock_code}"),
         )
 
+    async def test_spac_order_exposes_only_the_ticket_with_an_enforced_frame_policy(self):
+        app = create_app(self._settings())
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://testserver") as client:
+            response = await client.get("/spac-order?code=0205H0")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("frame-ancestors 'self' https://ducklove.github.io;", response.headers["content-security-policy"])
+            self.assertIn('id="pfOrderReview"', response.text)
+            self.assertIn('id="pfOrderSubmit"', response.text)
+            self.assertNotIn('id="pfOrderKeysDialog"', response.text)
+            self.assertNotIn('app-main.js', response.text)
+            self.assertNotIn("frame-ancestors 'self'", (await client.get("/portfolio")).headers["content-security-policy-report-only"])
+
     async def test_security_headers_are_attached_to_http_responses(self):
         app = create_app(self._settings(environment="production", enable_docs=False))
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)

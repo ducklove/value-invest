@@ -92,10 +92,9 @@ async function pfOpenBrokerOrder(code, options = {}) {
   if (!PF_ORDER_CODE.test(PfOrder.code)) { _pfOrdStatus('국내 상장 종목(6자리 코드)만 주문할 수 있습니다.'); return; }
   _pfOrdStatus('주문 가능한 NH 계좌와 호가를 불러오고 있습니다…');
   try {
-    if (!PfOrder.accounts) {
-      PfOrder.accounts = await apiFetchJson('/api/orders/accounts', { errorMessage: '주문 가능한 계좌를 불러오지 못했습니다.' });
-    }
+    const accounts = await apiFetchJson('/api/orders/accounts', { errorMessage: '주문 가능한 계좌를 불러오지 못했습니다.' });
     if (generation !== PfOrder.generation) return;
+    PfOrder.accounts = accounts;
     if (!PfOrder.accounts.length) {
       PfOrder.accounts = null;
       _pfOrdStatus('NH 국내주식 계좌를 연결하면 주문할 수 있습니다. 계좌 관리에서 NH 계좌를 연동하세요.');
@@ -136,13 +135,15 @@ function pfOrderRenderAccounts() {
 }
 
 async function pfOrderAccountChanged() {
-  PfOrder.accountId = _pfOrdEl('Account').value;
-  PfOrder.capacity = null;
-  _pfOrdEl('Capacity').textContent = '';
-  _pfOrdClearConfirm();
-  pfOrderRenderAccounts();
-  pfOrderStartFeed();
-  pfOrderLoadToday();
+  const select = _pfOrdEl('Account');
+  if (PfOrder.busy) {
+    select.value = PfOrder.accountId;
+    return;
+  }
+  const accountId = select.value;
+  pfOrderStopFeed();
+  if (typeof QuoteManager !== 'undefined') QuoteManager.watchOrderbook(null, null);
+  await pfOpenBrokerOrder(PfOrder.code, { accountId, name: PfOrder.name, side: PfOrder.side });
 }
 
 async function pfOrderLoadBook() {
@@ -405,6 +406,7 @@ function pfOrderReview(event) {
     submit.hidden = false;
     submit.className = `pf-add-btn pf-order-submit is-${request.side}`;
     submit.textContent = `${live ? '실계좌' : '모의계좌'} ${side} 주문 전송`;
+    submit.scrollIntoView?.({ block: 'nearest' });
     _pfOrdStatus('');
   } catch (error) {
     _pfOrdClearConfirm();
@@ -631,11 +633,13 @@ window.addEventListener('vi:orderbook', event => pfOrderOnBook(event.detail));
 window.addEventListener('vi:orderbook_status', event => pfOrderOnBookStatus(event.detail));
 window.addEventListener('vi:fill', event => pfOrderOnFill(event.detail));
 
-_pfKeyEl('Close').addEventListener('click', () => _pfKeyEl('Dialog').close());
-_pfKeyEl('Form').addEventListener('submit', pfOrderKeysCreate);
-_pfKeyEl('Copy').addEventListener('click', pfOrderKeysCopy);
-_pfKeyEl('Dialog').addEventListener('close', () => { _pfKeyEl('Value').value = ''; _pfKeyEl('Created').hidden = true; });
-_pfKeyEl('List').addEventListener('click', event => {
-  const revoke = event.target.closest('[data-key-revoke]');
-  if (revoke) pfOrderKeysRevoke(revoke.dataset.keyRevoke, revoke);
-});
+if (_pfKeyEl('Dialog')) {
+  _pfKeyEl('Close').addEventListener('click', () => _pfKeyEl('Dialog').close());
+  _pfKeyEl('Form').addEventListener('submit', pfOrderKeysCreate);
+  _pfKeyEl('Copy').addEventListener('click', pfOrderKeysCopy);
+  _pfKeyEl('Dialog').addEventListener('close', () => { _pfKeyEl('Value').value = ''; _pfKeyEl('Created').hidden = true; });
+  _pfKeyEl('List').addEventListener('click', event => {
+    const revoke = event.target.closest('[data-key-revoke]');
+    if (revoke) pfOrderKeysRevoke(revoke.dataset.keyRevoke, revoke);
+  });
+}

@@ -220,6 +220,26 @@ test('연결된 NH 주식 계좌가 없으면 안내만 하고, 딥링크 값은
   assert.match(s.el('Status').textContent, /6자리 코드/);
 });
 
+test('계좌를 바꾸면 확인과 수량이 초기화되고 이전 계좌의 늦은 최대수량 응답을 버린다', async () => {
+  let finishCapacity;
+  const s = setup(path => {
+    if (path.startsWith('/api/orders/capacity?')) return new Promise(resolve => { finishCapacity = resolve; });
+  });
+  await s.w.pfOpenBrokerOrder('0205H0');
+  s.input('Quantity', 2);
+  s.el('Review').click();
+  s.el('Max').click();
+  s.el('Account').value = 'acc-2';
+  await s.w.pfOrderAccountChanged();
+  finishCapacity({ side: 'buy', quantity: 120, cash: 10000000 });
+  await s.flush();
+  assert.equal(s.el('Account').value, 'acc-2');
+  assert.equal(s.el('Quantity').value, '');
+  assert.equal(s.el('Submit').hidden, true);
+  assert.deepEqual(s.watched.at(-1), ['acc-2', '0205H0']);
+  assert.deepEqual(s.posts(), []);
+});
+
 test('주문 API 키는 만들 때 한 번만 보여 주고, 이 계좌의 키만 나열하며 폐기할 수 있다', async () => {
   let keys = [{ key_id: 'k1', account_id: 'acc-1', name: '봇', key_hint: 'vio_abcd…', max_order_amount: 1000000, daily_order_limit: 50, created_at: '2026-12-09T10:00:00+09:00', last_used_at: null, revoked_at: null },
     { key_id: 'k2', account_id: 'acc-2', name: '다른 계좌', key_hint: 'vio_zzzz…', max_order_amount: 1000, daily_order_limit: 1, created_at: '2026-12-09T10:00:00+09:00', last_used_at: null, revoked_at: null }];

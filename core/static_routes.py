@@ -155,6 +155,7 @@ def register_static_routes(
         asset_manifest = AssetManifest(static_dir, asset_version, live=settings.is_development)
     app.state.asset_manifest = asset_manifest
     index_page = _RenderedHtml(static_dir / "index.html", asset_manifest, relative=True)
+    spac_order_html = _RenderedHtml(static_dir / "spac-order.html", asset_manifest, relative=False)
     admin_html = _RenderedHtml(static_dir / "admin.html", asset_manifest, relative=False)
 
     # HTML 문서는 캐시하지 않는다(자산은 ?v=<파일별 콘텐츠 해시>로 캐시버스팅하지만,
@@ -212,6 +213,22 @@ def register_static_routes(
     async def admin_page(request: Request = None) -> Response:  # type: ignore[assignment]
         return _html_response(admin_html, request)
 
+    async def spac_order() -> Response:
+        # 같은 주문 폼을 허브와 스팩 헌터에서 사용한다. 계좌·API 키 관리 화면은 포함하지 않는다.
+        dashboard, _ = index_page.get()
+        start = dashboard.index('<dialog id="pfOrderDialog"')
+        end = dashboard.index("</dialog>", start) + len("</dialog>")
+        shell, _ = spac_order_html.get()
+        body = shell.replace("<!-- stock-order-dialog -->", dashboard[start:end])
+        policy = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                  "connect-src 'self'; img-src 'self' data:; frame-src 'self' https://ducklove.github.io; "
+                  "frame-ancestors 'self' https://ducklove.github.io; object-src 'none'; base-uri 'none'; form-action 'self'")
+        return Response(body, media_type="text/html", headers={
+            "Cache-Control": "private, no-store", "Content-Security-Policy": policy,
+            "Content-Security-Policy-Report-Only": policy,
+        })
+
+    app.add_api_route("/spac-order", spac_order, methods=["GET"])
     app.add_api_route("/", index, methods=["GET"])
     for path in SPA_PATHS:
         app.add_api_route(path, spa_pages, methods=["GET"])
