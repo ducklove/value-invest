@@ -222,3 +222,12 @@ async def pair_band(pair: dict, sell_role: str, current: float | None) -> dict |
 - 지주사 짝은 자회사 비중을 보여 주고, 비중 20% 미만이면 "자회사 가격이 조건에 거의 영향을 주지 않습니다" 안내.
 - 아래에 교체 매매 현황: 두 다리 진행 막대(매도 n/목표, 매수 m주), 평균가, 실현 괴리율, 미매칭 금액, 다리별 최근 판단,
   일시정지·재개·중단·실주문 전환, 이력 펼치기. 10초 폴링(1단계와 같은 방식).
+
+## 구현 메모
+
+- `GET /api/orders/algo/switch` 응답은 1단계 `GET /api/orders/algo`와 같이 `{"account_id": ..., "switches": [...]}` 형태를 돌려준다.
+- `GET /api/orders/algo/switch/options`의 `candidates`는 조회한 `code`를 매도하는 방향을 먼저 배치하고, 각 후보의 `sell.price`/`buy.price`는 `refs.pair_inputs` 장중가(없을 때 조회 종목은 `stock_orders.book` 현재가)를 쓴다.
+- `algo_switch.rooms`: `unmatched`는 0 미만으로 내려가지 않게 바닥을 0.0으로 두고, `buy_price`를 알 수 없을 때 `buy_done`은 `sell_final`이고 매수 걸린 주문이 없으며 `buy_room <= 0`일 때만 `True`다(남은 금액이 있으면 다음 정규장까지 유지).
+- 실행기(`algo_switches.step`)는 두 다리의 잠금을 `sorted((sell_algo_id, buy_algo_id))` 순으로 잡아 교착을 막고, 매 회차 `refs.switch_pairs`로 최신 짝 메타(`meta.subsidiaries` 등)를 찾아 `refs.pair_inputs`에 넘긴다.
+- `algo_orders.tick()`이 1단계 분할 주문 뒤에 `algo_switches.tick(now)`를 함께 호출해 같은 루프·같은 `NH_ALGO_ORDERS=0` 스위치를 공유한다.
+

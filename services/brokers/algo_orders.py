@@ -88,6 +88,11 @@ def _owned(algo: dict, api_key: dict | None) -> None:
         raise repo.AlgoNotFound("분할 주문을 찾을 수 없습니다.")
 
 
+def _not_switch_leg(algo: dict) -> None:
+    if algo.get("switch_id") is not None:
+        raise AlgoStateError("교체 매매의 다리는 교체 매매에서 제어합니다.")
+
+
 # ── 공개 형태 ────────────────────────────────────────────────────────────
 
 def public(algo: dict) -> dict:
@@ -266,6 +271,7 @@ async def pause(user: str, algo_id: int, *, api_key: dict | None = None) -> dict
     async with _lock(algo_id):
         algo = await repo.get(user, algo_id)
         _owned(algo, api_key)
+        _not_switch_leg(algo)
         if not await repo.set_state(algo_id, "paused", from_states=("active",), pause_reason="직접 일시정지했습니다.",
                                     event=("paused", "직접 일시정지했습니다.")):
             raise AlgoStateError("진행 중인 분할 주문만 일시정지할 수 있습니다.")
@@ -277,6 +283,7 @@ async def resume(user: str, algo_id: int, *, api_key: dict | None = None) -> dic
     async with _lock(algo_id):
         algo = await repo.get(user, algo_id)
         _owned(algo, api_key)
+        _not_switch_leg(algo)
         if algo["state"] != "paused":
             raise AlgoStateError("일시정지한 분할 주문만 재개할 수 있습니다.")
         _, problem = await _settle(user, algo, now_kst())
@@ -291,6 +298,7 @@ async def stop(user: str, algo_id: int, *, api_key: dict | None = None) -> dict:
     async with _lock(algo_id):
         algo = await repo.get(user, algo_id)
         _owned(algo, api_key)
+        _not_switch_leg(algo)
         if not await repo.set_state(algo_id, "stopped", from_states=("active", "paused"),
                                     event=("stopped", "중단했습니다. 남은 수량은 주문하지 않습니다.")):
             raise AlgoStateError("이미 끝난 분할 주문입니다.")
@@ -302,6 +310,7 @@ async def go_live(user: str, algo_id: int, *, api_key: dict | None = None) -> di
     async with _lock(algo_id):
         algo = await repo.get(user, algo_id)
         _owned(algo, api_key)
+        _not_switch_leg(algo)
         if algo["state"] not in repo.ACTIVE_STATES:
             raise AlgoStateError("이미 끝난 분할 주문입니다.")
         if not algo["dry_run"]:
@@ -559,10 +568,17 @@ def _progress_line(algo: dict) -> str:
 
 
 async def _notify(user: str, algo: dict, text: str, key: str) -> None:
+    if algo.get("switch_id") is not None:
+        return
     await channels.dispatch(user, text, dedupe_key=f"algo:{algo['algo_id']}:{key}", stock_code=algo["stock_code"])
 
 
 async def _pause(user: str, algo: dict, reason: str) -> None:
+    if algo.get("switch_id") is not None:
+        from services.brokers import algo_switches
+
+        await algo_switches._pause_switch(user, algo["switch_id"], reason)
+        return
     if await repo.set_state(algo["algo_id"], "paused", from_states=("active",), pause_reason=reason,
                             event=("paused", reason)):
         logger.warning("분할 주문 일시정지: algo=%s", algo["algo_id"])
@@ -593,7 +609,7 @@ async def _daily_summaries(now: datetime) -> None:
 
 
 async def tick(now: datetime | None = None) -> int:
-    """활성 분할 주문 전부를 한 회차씩 돌린다. 처리한 건수를 돌려준다."""
+    """활성 분할 주문과 교체 매매 전부를 한 회차씩 돌린다. 처리한 건수를 돌려준다."""
     now = now or now_kst()
     algos = await repo.runnable()
     for algo in algos:
@@ -605,7 +621,10 @@ async def tick(now: datetime | None = None) -> int:
             logger.exception("분할 주문 회차 예외: algo=%s", algo["algo_id"])
     if _trading(now.date()) and now.time() >= SUMMARY_AFTER:
         await _daily_summaries(now)
-    return len(algos)
+    from services.brokers import algo_switches
+
+    switches = await algo_switches.tick(now=now)
+    return len(algos) + switches
 
 
 async def run_loop(stop: asyncio.Event, *, interval_seconds: float = TICK_SECONDS,

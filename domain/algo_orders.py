@@ -127,13 +127,15 @@ def _decision(action: str, code: str, reason: str, *, price: int | None = None, 
 
 
 def decide(now: datetime, algo: dict, market: dict, *, limit: int | None, working: dict | None,
-           trading_days_left: int, jitter: float = 0.5) -> dict:
+           trading_days_left: int, jitter: float = 0.5, follow_room: float | None = None,
+           hold: tuple[str, str] | None = None) -> dict:
     """대사된 주문 상태와 KST 시각을 받아 다음 행동 하나를 결정한다."""
+    follow = follow_room is not None
     today, clock = now.date(), now.time()
     remaining = algo["target_quantity"] - algo["filled_quantity"]
     has_working = working is not None
 
-    if remaining <= 0:
+    if not follow and remaining <= 0:
         return _decision("cancel" if has_working else "complete", "done", "목표 수량을 채웠습니다.")
     if today > algo["end_date"] or (today == algo["end_date"] and clock >= ACTIVE_END):
         return _decision("cancel" if has_working else "expire", "expired", "주문 기간이 끝났습니다.")
@@ -173,15 +175,19 @@ def decide(now: datetime, algo: dict, market: dict, *, limit: int | None, workin
             return _decision("cancel", "outside_limit", reason)
 
     day_start = algo["day_start_filled"]
-    day_quota = ceil(Fraction(algo["target_quantity"] - day_start, max(1, trading_days_left)))
     filled_today = algo["filled_quantity"] - day_start
-    slice_qty = max(1, ceil(Fraction(day_quota, SLICES_PER_DAY)))
-    elapsed = now - datetime.combine(today, ACTIVE_START, now.tzinfo)
-    fraction = Fraction(elapsed // timedelta.resolution, _WINDOW // timedelta.resolution)
-    expected = ceil(day_quota * fraction)
-    behind = expected - filled_today > slice_qty
     normal = algo["speed"] == "normal"
     can_cross = ask <= effective if buy else bid >= effective
+    if follow:
+        behind = True
+        day_quota = slice_qty = expected = 0
+    else:
+        day_quota = ceil(Fraction(algo["target_quantity"] - day_start, max(1, trading_days_left)))
+        slice_qty = max(1, ceil(Fraction(day_quota, SLICES_PER_DAY)))
+        elapsed = now - datetime.combine(today, ACTIVE_START, now.tzinfo)
+        fraction = Fraction(elapsed // timedelta.resolution, _WINDOW // timedelta.resolution)
+        expected = ceil(day_quota * fraction)
+        behind = expected - filled_today > slice_qty
 
     if working is not None:
         price = working["price"]
@@ -198,14 +204,16 @@ def decide(now: datetime, algo: dict, market: dict, *, limit: int | None, workin
         reason = vwap_wait if vwap_binding and (top_blocked or cross_blocked) else "걸린 주문의 체결을 기다립니다."
         return _decision("wait", "working", reason)
 
-    if filled_today >= day_quota:
-        return _decision("wait", "day_done", "오늘 주문할 수량을 채웠습니다.")
-    if filled_today >= expected + slice_qty:
-        return _decision("wait", "ahead", "일정보다 앞서서 쉽니다.")
+    if hold is not None:
+        return _decision("wait", hold[0], hold[1])
+    if not follow:
+        if filled_today >= day_quota:
+            return _decision("wait", "day_done", "오늘 주문할 수량을 채웠습니다.")
+        if filled_today >= expected + slice_qty:
+            return _decision("wait", "ahead", "일정보다 앞서서 쉽니다.")
     last_action = algo.get("last_action_at")
     if last_action is not None and (now - last_action).total_seconds() < MIN_GAP_S * (0.5 + jitter):
         return _decision("wait", "gap", "다음 주문까지 잠시 쉽니다.")
-    quantity = min(slice_qty, day_quota - filled_today, remaining)
 
     vi_up, vi_down = market.get("vi_up"), market.get("vi_down")
     if (buy and vi_up and ask >= Fraction(str(vi_up)) * (1 - _VI_BUFFER_RATIO)) or (
@@ -213,6 +221,7 @@ def decide(now: datetime, algo: dict, market: dict, *, limit: int | None, workin
         return _decision("wait", "near_vi", "변동성 완화장치 발동 가격에 가까워 쉽니다.")
 
     participation = algo["max_participation_pct"]
+    allowed = None
     if participation > 0:
         volume = market.get("volume")
         allowed = 0
@@ -220,14 +229,13 @@ def decide(now: datetime, algo: dict, market: dict, *, limit: int | None, workin
             allowed = Fraction(str(volume)) * Fraction(str(participation)) // 100 - filled_today
         if allowed < 1:
             return _decision("wait", "participation", "오늘 거래량 대비 주문 한도에 걸려 쉽니다.")
-        quantity = min(quantity, allowed)
 
-    if normal and behind and can_cross:
+    crossing = normal and behind and can_cross
+    if crossing:
         price, level_size = (ask, ask_size) if buy else (bid, bid_size)
-        quantity = min(quantity, floor(level_size))
         code, reason = "cross", "일정에 맞춰 상대 1호가에 주문합니다."
     else:
-        price = min(bid, effective) if buy else max(ask, effective)
+        price, level_size = (min(bid, effective) if buy else max(ask, effective)), None
         code, reason = "passive", "한도 안에서 지정가 주문을 냅니다."
 
     boundary = market.get("lower" if buy else "upper")
@@ -235,17 +243,31 @@ def decide(now: datetime, algo: dict, market: dict, *, limit: int | None, workin
         limit_in_range = limit >= boundary if buy else limit <= boundary
         reason = vwap_wait if vwap_binding and limit_in_range else "한도가 오늘 가격 범위를 벗어났습니다."
         return _decision("wait", "limit_out_of_range", reason)
+
+    if follow:
+        room = _finite_fraction(follow_room)
+        funded = int(room // Fraction(str(price))) if room is not None and room > 0 and price > 0 else 0
+        if funded < 1:
+            return _decision("wait", "funding", "매도 체결을 기다립니다.")
+        quantity = funded
+    else:
+        quantity = min(slice_qty, day_quota - filled_today, remaining)
+
+    if allowed is not None:
+        quantity = min(quantity, int(allowed))
+    if crossing:
+        quantity = min(quantity, floor(level_size))
     if quantity < 1:
         return _decision("wait", "no_book", "상대 1호가 잔량을 기다립니다.")
 
     max_amount = algo.get("max_amount")
     if max_amount is not None:
         room = Fraction(str(max_amount)) - Fraction(str(algo["filled_amount"]))
-        quantity = min(quantity, room // Fraction(str(price)))
+        quantity = min(quantity, int(room // Fraction(str(price))))
         if quantity < 1:
             return _decision("wait", "amount_cap", "금액 한도에 걸려 쉽니다.")
 
-    return _decision("place", code, reason, price=int(price), quantity=quantity)
+    return _decision("place", code, reason, price=int(price), quantity=int(quantity))
 
 
 def progress(algo: dict) -> dict:
