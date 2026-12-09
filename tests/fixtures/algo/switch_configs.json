@@ -1,0 +1,91 @@
+{
+  "spread_config": [
+    {
+      "id": "samsung_elec",
+      "commonTicker": "005930.KS",
+      "preferredTicker": "005935.KS",
+      "commonName": "삼성전자",
+      "preferredName": "삼성전자우"
+    },
+    {
+      "id": "hyundai_motor_2pref",
+      "commonTicker": "005380.KS",
+      "preferredTicker": "005387.KS",
+      "commonName": "현대차",
+      "preferredName": "현대차2우B"
+    },
+    {
+      "id": "hyundai_motor_pref",
+      "commonTicker": "005380.KS",
+      "preferredTicker": "005385.KS",
+      "commonName": "현대차",
+      "preferredName": "현대차우"
+    },
+    {
+      "id": "sk_pref",
+      "commonTicker": "034730.KS",
+      "preferredTicker": "03473K.KS",
+      "commonName": "SK",
+      "preferredName": "SK우"
+    }
+  ],
+  "holding_config": [
+    {
+      "id": "sk",
+      "holdingName": "SK",
+      "holdingTicker": "034730.KS",
+      "holdingTotalShares": 1000,
+      "holdingTreasuryShares": 200,
+      "subsidiaries": [
+        {"name": "SK하이닉스", "ticker": "000660.KS", "sharesHeld": 50},
+        {"name": "SK이노베이션", "ticker": "096770.KS", "sharesHeld": 100},
+        {"name": "지분없음자회사", "ticker": "111111.KS", "sharesHeld": 0},
+        {"name": "음수지분자회사", "ticker": "222222.KS", "sharesHeld": -10},
+        {"name": "누락지분자회사", "ticker": "333333.KS"}
+      ]
+    },
+    {
+      "id": "sk_square",
+      "holdingName": "SK스퀘어",
+      "holdingTicker": "402340.KS",
+      "holdingTotalShares": 500,
+      "holdingTreasuryShares": 100,
+      "subsidiaries": [
+        {"name": "SK하이닉스", "ticker": "000660.KS", "sharesHeld": 80}
+      ]
+    },
+    {
+      "id": "youngpoong_kz",
+      "holdingName": "영풍",
+      "holdingTicker": "000670.KS",
+      "holdingTotalShares": 1000,
+      "holdingTreasuryShares": 200,
+      "subsidiaries": [
+        {"name": "고려아연", "ticker": "010130.KS", "sharesHeld": 50},
+        {"name": "영풍정밀", "ticker": "036560.KS", "sharesHeld": 100}
+      ]
+    },
+    {
+      "id": "multi_hold_a",
+      "holdingName": "복합지주",
+      "holdingTicker": "003550.KS",
+      "holdingTotalShares": 1000,
+      "holdingTreasuryShares": 100,
+      "subsidiaries": [
+        {"name": "자회사A", "ticker": "051910.KS", "sharesHeld": 10},
+        {"name": "자회사B", "ticker": "066570.KS", "sharesHeld": 20}
+      ]
+    },
+    {
+      "id": "multi_hold_b",
+      "holdingName": "복합지주",
+      "holdingTicker": "003550.KS",
+      "holdingTotalShares": 1000,
+      "holdingTreasuryShares": 100,
+      "subsidiaries": [
+        {"name": "자회사B", "ticker": "066570.KS", "sharesHeld": 20},
+        {"name": "자회사C", "ticker": "032640.KS", "sharesHeld": 30}
+      ]
+    }
+  ]
+}
