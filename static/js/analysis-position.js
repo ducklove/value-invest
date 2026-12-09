@@ -112,9 +112,25 @@ function analysisPositionHtml(item, price, items = null) {
       <span class="ap-memo-text${memo ? '' : ' is-empty'}">${memo ? escapeHtml(memo) : '메모 추가 — 매수 이유, 확인할 것'}</span>
     </button>
     <div class="ap-actions">
+      ${_analysisPositionCanOrder(item.stock_code) ? `<button type="button" class="ap-btn ap-btn-order js-ap-order" title="NH 호가창에서 매수·매도 주문">주문</button>` : ''}
       <button type="button" class="ap-btn js-ap-focus">포트폴리오에서 보기</button>
       <button type="button" class="ap-btn js-ap-insight">투자 인사이트</button>
     </div>`;
+}
+
+// NH 주식 주문 계좌가 연동돼 있고 국내 6자리 종목이면 [주문] — 휴대폰에서는
+// 포트폴리오 행의 버튼 열이 숨겨지므로 이 바가 주문 진입점이다.
+function _analysisPositionCanOrder(code) {
+  return /^[0-9][0-9A-Z]{5}$/.test(String(code || '').toUpperCase())
+    && typeof pfHasOrderAccount === 'function' && pfHasOrderAccount();
+}
+
+// 포트폴리오를 아직 안 열었으면 계좌 목록이 비어 있다 — 주문 버튼 판단용으로 받아 둔다.
+async function _analysisPositionLoadAccounts() {
+  if (typeof pfLoadAccounts !== 'function' || typeof PfAccounts === 'undefined' || PfAccounts.loaded) return;
+  try {
+    await pfLoadAccounts();
+  } catch (e) { /* 계좌 목록 실패는 주문 버튼만 빠질 뿐 — 포지션 바는 그대로 그린다 */ }
 }
 
 async function renderAnalysisPosition(code = (typeof activeStockCode !== 'undefined' ? activeStockCode : null)) {
@@ -130,7 +146,7 @@ async function renderAnalysisPosition(code = (typeof activeStockCode !== 'undefi
   }
   let items;
   try {
-    items = await _analysisPositionItems();
+    [items] = await Promise.all([_analysisPositionItems(), _analysisPositionLoadAccounts()]);
   } catch (e) {
     items = null;
   }
@@ -198,7 +214,13 @@ async function analysisPositionGoToHolding(code) {
     if (!host) return;
     const code = host.dataset.code;
     if (!code) return;
-    if (e.target.closest('.js-ap-focus')) {
+    if (e.target.closest('.js-ap-order')) {
+      e.preventDefault();
+      if (typeof loadFeatureScripts !== 'function') return;
+      loadFeatureScripts('order')
+        .then(() => pfOpenBrokerOrder(code))
+        .catch(err => (typeof reportApiError === 'function' ? reportApiError(err, '주문 창') : showToast(err?.message || '주문 창을 열지 못했습니다.')));
+    } else if (e.target.closest('.js-ap-focus')) {
       e.preventDefault();
       analysisPositionGoToHolding(code);
     } else if (e.target.closest('.js-ap-insight')) {

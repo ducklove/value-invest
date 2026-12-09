@@ -146,3 +146,44 @@ test("[포트폴리오에서 보기]는 보유 탭으로 가고, 종목이 없�
   assert.match(toasts.join(" "), /합산으로 전환/);
   assert.match(toasts.join(" "), /필터나 검색어/, "행이 렌더되지 않았으면 가려졌다고 알린다");
 });
+
+test("NH 주식 주문 계좌가 있으면 내 포지션 바에 [주문] — 포트폴리오를 안 열었으면 계좌 목록을 받아 판단한다", async () => {
+  const w = load({ items: [HOLDING] });
+  const accountsCalls = [];
+  w.PfAccounts = { rows: [], loaded: false };
+  w.pfLoadAccounts = async () => {
+    accountsCalls.push("accounts");
+    w.PfAccounts.rows = [{ account_id: "nh", broker: "namuh", connection: { product: "stocks" } }];
+    w.PfAccounts.loaded = true;
+    return w.PfAccounts.rows;
+  };
+  w.pfHasOrderAccount = () => w.PfAccounts.rows.some(r => r.broker === "namuh");
+  const featureCalls = [];
+  w.loadFeatureScripts = async (name) => { featureCalls.push(name); };
+  w.pfOpenBrokerOrder = (code) => w.__views.push(`order:${code}`);
+
+  await w.renderAnalysisPosition("005930");
+  const host = w.document.getElementById("analysisPositionStrip");
+  assert.deepEqual(accountsCalls, ["accounts"]);
+  const btn = host.querySelector(".js-ap-order");
+  assert.ok(btn, "주문 버튼");
+  btn.click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(featureCalls, ["order"]);
+  assert.deepEqual(w.__views, ["order:005930"]);
+
+  // 이미 받아 둔 계좌 목록은 다시 받지 않는다.
+  await w.renderAnalysisPosition("005930");
+  assert.deepEqual(accountsCalls, ["accounts"]);
+});
+
+test("주문 계좌가 없거나 계좌 목록을 못 받아도 포지션 바는 그리고 [주문]만 뺀다", async () => {
+  const w = load({ items: [HOLDING] });
+  w.PfAccounts = { rows: [], loaded: false };
+  w.pfLoadAccounts = async () => { throw new Error("down"); };
+  w.pfHasOrderAccount = () => false;
+  await w.renderAnalysisPosition("005930");
+  const host = w.document.getElementById("analysisPositionStrip");
+  assert.equal(host.hidden, false);
+  assert.equal(host.querySelector(".js-ap-order"), null);
+});

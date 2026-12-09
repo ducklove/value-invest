@@ -18,7 +18,7 @@
 - 매매 기록 열기: `portfolio-trades.js` (`trades` 그룹). 현금·현물의 원자적 변경과 재시도 계약은 [매매 기록](portfolio-trades.md)을 따른다.
 - 개별 등록의 초기 잔고 입력·보유분 정리 선택 창: `portfolio-add-search.js`. 초안은 창 안에서만 유지하고 저장 전 보유 목록에 넣지 않는다. 매수·매도는 같은 `trades` 그룹으로 종목과 입력 기본값을 전달한다.
 - NH 선물 롤오버: 보유종목 계좌 도구줄(NH 국내선물 계좌를 골랐거나 합산 화면에 그런 계좌가 하나뿐일 때)과 계좌 관리 카드의 버튼이 `portfolio-rollover.js`(`rollover` 그룹)를 로드해 연다. 실제 주문 계약은 [주식선물 롤오버](futures-rollover.md)를 따른다.
-- NH 국내주식 주문: 보유종목 행의 `.js-pf-order` 버튼(NH 국내주식 계좌가 있을 때, `pfHasOrderAccount()`)과 `?order=` 딥링크가 `portfolio-broker-order.js`(`order` 그룹)를 로드해 `pfOpenBrokerOrder(code, options)`로 연다. 같은 파일의 주문 API 키 창은 계좌 관리 카드에서 연다. 실시간 호가는 `QuoteManager.watchOrderbook()`과 window `vi:orderbook`·`vi:orderbook_status` 이벤트로 받는다. 계약은 [주문 API](order-api.md).
+- NH 국내주식 주문: 보유종목 행의 `.js-pf-order` 버튼(NH 국내주식 계좌가 있을 때, `pfHasOrderAccount()` — 연동 계좌·합산 보기의 메타데이터 모드(`pfAccountNeedsSelection()`) 분기 **밖**에 둬야 NH 사용자에게 보인다), 휴대폰처럼 행 버튼 열이 숨는 화면을 위한 종목분석 "내 포지션" 바의 `.js-ap-order`(`analysis-position.js`, 계좌 목록이 없으면 `pfLoadAccounts()`로 받아 판단)와 `?order=` 딥링크가 `portfolio-broker-order.js`(`order` 그룹)를 로드해 `pfOpenBrokerOrder(code, options)`로 연다. 같은 파일의 주문 API 키 창은 계좌 관리 카드에서 연다. 실시간 호가는 `QuoteManager.watchOrderbook()`과 window `vi:orderbook`·`vi:orderbook_status` 이벤트로 받는다. 계약은 [주문 API](order-api.md).
 - 분배금 출금: `portfolio-distributions.js` (`distributions` 그룹). 수동 배당 수취 입력은 제거했다. 기존 원장과 NAV·총수익 분리 계약은 [배당 기록과 분배금](dividend-receipts.md)을 따른다.
 - 도구 진입: `insights.js`, `screener.js`, `masters.js`를 각 화면에서 로드.
 - 기회 보드 `/opportunities`: `opportunity-board.js`를 `opportunities` 그룹으로 지연 로드한다. 스타일은 `labs.css`, 점수·순위 규칙은 [연결 프로젝트](linked-projects.md#기회-보드와-종목-360)를 따른다.

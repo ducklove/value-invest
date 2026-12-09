@@ -778,3 +778,6 @@
 .stl-rp-verdict.is-underreacted { border-color: var(--primary); color: var(--primary); }
 .stl-rp-link { color: var(--primary); text-decoration: underline; font-weight: 600; }
 .stl-rp-assume { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 11px; line-height: 1.4; }
+
+/* 내 포지션 바 [주문] — NH 주식 주문 계좌가 있을 때만 (analysis-position.js) */
+.ap-btn-order { border-color: var(--primary); color: var(--primary); font-weight: 600; }

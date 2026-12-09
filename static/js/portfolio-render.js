@@ -785,8 +785,9 @@ function renderPortfolio(options = {}) {
       <td class="pf-col-num pf-col-weight">${fmtPct(weight)}</td>
       <td class="pf-col-date">${r.createdAtSort || '-'}</td>
       <td class="pf-col-memo">${memoCell}</td>
-      <td class="pf-col-act"><div class="pf-row-actions">${metadataOnly ? '<button type="button" class="pf-row-btn js-pf-account-detail">계좌별 보기</button>' : `
+      <td class="pf-col-act"><div class="pf-row-actions">
         ${!isCash && !isFuturesValue && /^[0-9][0-9A-Z]{5}$/.test(r.stock_code) && typeof pfHasOrderAccount === 'function' && pfHasOrderAccount() ? `<button type="button" class="pf-row-btn js-pf-order" title="NH 호가창에서 매수·매도 주문" aria-label="${escapeHtml(r.stock_name)} 주문">주문</button>` : ''}
+        ${metadataOnly ? '<button type="button" class="pf-row-btn js-pf-account-detail">계좌별 보기</button>' : `
         ${document.getElementById('pfTradeDialog') && r.qty >= 0 && !isFuturesValue ? `<button type="button" class="pf-row-btn js-pf-trade" title="${isCash ? '다른 통화로 환전 기록' : '매수·매도 기록'}">${isCash ? '환전' : '매매'}</button>` : ''}
         <button type="button" class="pf-row-btn delete js-pf-delete" title="매도 또는 등록 삭제" aria-label="${escapeHtml(r.stock_name)} 보유분 정리">✕</button>
       `}
