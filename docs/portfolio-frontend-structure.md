@@ -18,6 +18,7 @@
 - 매매 기록 열기: `portfolio-trades.js` (`trades` 그룹). 현금·현물의 원자적 변경과 재시도 계약은 [매매 기록](portfolio-trades.md)을 따른다.
 - 개별 등록의 초기 잔고 입력·보유분 정리 선택 창: `portfolio-add-search.js`. 초안은 창 안에서만 유지하고 저장 전 보유 목록에 넣지 않는다. 매수·매도는 같은 `trades` 그룹으로 종목과 입력 기본값을 전달한다.
 - NH 선물 롤오버: 보유종목 계좌 도구줄(NH 국내선물 계좌를 골랐거나 합산 화면에 그런 계좌가 하나뿐일 때)과 계좌 관리 카드의 버튼이 `portfolio-rollover.js`(`rollover` 그룹)를 로드해 연다. 실제 주문 계약은 [주식선물 롤오버](futures-rollover.md)를 따른다.
+- NH 국내주식 주문: 보유종목 행의 `.js-pf-order` 버튼(NH 국내주식 계좌가 있을 때, `pfHasOrderAccount()`)과 `?order=` 딥링크가 `portfolio-broker-order.js`(`order` 그룹)를 로드해 `pfOpenBrokerOrder(code, options)`로 연다. 같은 파일의 주문 API 키 창은 계좌 관리 카드에서 연다. 실시간 호가는 `QuoteManager.watchOrderbook()`과 window `vi:orderbook`·`vi:orderbook_status` 이벤트로 받는다. 계약은 [주문 API](order-api.md).
 - 분배금 출금: `portfolio-distributions.js` (`distributions` 그룹). 수동 배당 수취 입력은 제거했다. 기존 원장과 NAV·총수익 분리 계약은 [배당 기록과 분배금](dividend-receipts.md)을 따른다.
 - 도구 진입: `insights.js`, `screener.js`, `masters.js`를 각 화면에서 로드.
 - 기회 보드 `/opportunities`: `opportunity-board.js`를 `opportunities` 그룹으로 지연 로드한다. 스타일은 `labs.css`, 점수·순위 규칙은 [연결 프로젝트](linked-projects.md#기회-보드와-종목-360)를 따른다.
@@ -70,7 +71,8 @@ CSS: 생태계 공통 토큰 `./static/ecosystem/vc-tokens.css`가 분할 CSS �
    `vc:theme`/`vc:open-stock` + bond-mate 구 `height`). 다른 파일은 `typeof`로 확인하고 쓴다.
 2. `stock-hover-chart.js`: 종목 hover 당일 일중(1일) 그래프 툴팁 — utils.js(`apiFetchJson`, `escapeHtml`)만 의존하는 전 화면 공통 위임 핸들러. 새 표면은 요소에 `data-candle-code`를 붙이면 자동 적용.
 3. `portfolio-trend-chart.js`: NAV/평가금액 추이용 canvas chart adapter.
-4. `quote-manager.js`: WebSocket 시세와 polling fallback lifecycle.
+4. `quote-manager.js`: WebSocket 시세와 polling fallback lifecycle. 서버의 `fill`·`orderbook`·`orderbook_status` 메시지는 window `vi:<type>` 이벤트로 넘긴다.
+   바로 뒤의 `trade-toasts.js`는 `vi:fill`을 받아 체결 알림 팝업을 띄운다(전 화면, 포커스 없음). 설정은 `portfolio-alerts.js`의 🔔 알림 창.
 5. `auth.js`: 로그인, 세션, 사용자 상태.
 6. `search.js`: 종목 검색 UI.
 7. `analysis-charts.js`: 주간/연간 가치평가 차트 렌더, 기간 전환, 목표가 오버레이, 차트 모달.

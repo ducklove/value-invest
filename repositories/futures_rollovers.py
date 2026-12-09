@@ -93,3 +93,13 @@ async def known_order_numbers(user: str, account_id: str) -> set[str]:
         "SELECT o.broker_order_no, o.cancel_order_no FROM futures_rollover_orders o JOIN futures_rollovers r "
         "USING (rollover_id) WHERE r.google_sub=? AND r.account_id=?", (user, account_id))).fetchall()
     return {str(value) for row in rows for value in (row["broker_order_no"], row["cancel_order_no"]) if value}
+
+
+async def has_order_number(user: str, account_id: str, order_no: str) -> bool:
+    """체결 통보가 롤오버로 낸 주문의 것인지 확인한다(체결 알림의 출처 표시용)."""
+    db = await get_db()
+    row = await (await db.execute(
+        "SELECT 1 FROM futures_rollover_orders o JOIN futures_rollovers r ON r.rollover_id=o.rollover_id "
+        "WHERE r.google_sub=? AND r.account_id=? AND (o.broker_order_no=? OR o.cancel_order_no=?) LIMIT 1",
+        (user, account_id, order_no, order_no))).fetchone()
+    return row is not None

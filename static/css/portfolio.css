@@ -4289,3 +4289,92 @@ body.pf-memo-col-visible:not(.pf-mobile-simple) .pf-memo-badge { display: none !
 .pf-rollover-record.is-done .pf-rollover-badge { color:var(--success); }
 .pf-rollover-record.is-working .pf-rollover-badge,.pf-rollover-record.is-partial .pf-rollover-badge { color:var(--warning); }
 .pf-account-toolbar .pf-rollover-open { border-color:var(--primary); color:var(--primary); font-weight:600; }
+
+/* NH 국내주식 주문 창 (portfolio-broker-order.js). 매수는 빨강, 매도는 파랑, 실계좌 표시는 위험 색. */
+/* 채운 버튼은 두 테마 모두 흰 글자가 읽히는 진한 색을 쓴다(다크의 --up/--down은 글자용 밝은 색). */
+.pf-order-dialog { width:min(860px, calc(100vw - 24px)); --order-buy-fill:#c62828; --order-sell-fill:#1d4ed8; }
+.pf-order-account { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:8px 0; font-size:13px; }
+.pf-order-account label { display:flex; align-items:center; gap:6px; }
+.pf-order-account select { min-height:36px; padding:4px 8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; }
+.pf-order-code { color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+.pf-order-env { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; background:var(--surface-muted); color:var(--text); }
+.pf-order-env.is-live { background:var(--danger-tint); color:var(--danger); }
+.pf-order-status:not(:empty) { margin:8px 0; font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.pf-order-body { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr); gap:20px; align-items:start; }
+.pf-order-book-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin:0 0 6px; font-size:13px; font-variant-numeric:tabular-nums; }
+.pf-order-book-head .is-up { color:var(--up); }
+.pf-order-book-head .is-down { color:var(--down); }
+.pf-order-feed { color:var(--text-secondary); font-size:12px; }
+.pf-order-feed[data-state="live"]::before { content:''; display:inline-block; width:7px; height:7px; margin-right:5px; border-radius:50%; background:var(--success); vertical-align:1px; }
+.pf-order-book-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:13px; font-variant-numeric:tabular-nums; }
+.pf-order-book-table th { padding:4px 6px; color:var(--text-secondary); font-size:11px; font-weight:600; text-align:center; }
+.pf-order-book-table td { position:relative; height:28px; padding:0 6px; border-top:1px solid var(--border); }
+.pf-order-book-table tr.is-ask td:first-child,.pf-order-book-table tr.is-ask .pf-order-level { background:color-mix(in srgb, var(--down-tint) 55%, transparent); }
+.pf-order-book-table tr.is-bid td:last-child,.pf-order-book-table tr.is-bid .pf-order-level { background:color-mix(in srgb, var(--up-tint) 55%, transparent); }
+.pf-order-size { text-align:right; }
+.pf-order-size.is-bid { text-align:left; }
+.pf-order-bar { position:absolute; top:4px; bottom:4px; right:0; max-width:100%; border-radius:2px; background:var(--down-tint); }
+.pf-order-size.is-bid .pf-order-bar { right:auto; left:0; background:var(--up-tint); }
+.pf-order-size-num { position:relative; }
+.pf-order-level { padding:0 !important; text-align:center; }
+.pf-order-level button { width:100%; min-height:28px; padding:2px 4px; border:0; background:transparent; color:inherit; font:inherit; font-weight:600; cursor:pointer; }
+.pf-order-level button:hover,.pf-order-level button:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+.pf-order-level small { margin-left:6px; font-size:11px; font-weight:400; opacity:.8; }
+.pf-order-level.is-up { color:var(--up); }
+.pf-order-level.is-down { color:var(--down); }
+.pf-order-level.is-current button { box-shadow:inset 0 0 0 2px var(--text); }
+.pf-order-fields { display:grid; gap:12px; margin:0; padding:0; border:0; min-width:0; }
+.pf-order-sides { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.pf-order-sides button { min-height:42px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); font:inherit; font-weight:700; cursor:pointer; }
+.pf-order-sides [data-order-side="buy"][aria-pressed="true"] { border-color:var(--up); background:var(--up-tint); color:var(--up); }
+.pf-order-sides [data-order-side="sell"][aria-pressed="true"] { border-color:var(--down); background:var(--down-tint); color:var(--down); }
+.pf-order-types { display:flex; gap:16px; margin:0; padding:0; border:0; font-size:14px; }
+.pf-order-types label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+.pf-order-input { display:grid; gap:4px; font-size:13px; }
+.pf-order-input.is-disabled { opacity:.5; }
+.pf-order-stepper { display:flex; gap:4px; }
+.pf-order-stepper input { flex:1; min-width:0; min-height:40px; padding:6px 10px; box-sizing:border-box; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:15px; font-variant-numeric:tabular-nums; text-align:right; }
+.pf-order-stepper button { min-width:44px; min-height:40px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }
+.pf-order-stepper button:disabled { cursor:default; opacity:.5; }
+.pf-order-amount-line { display:flex; justify-content:space-between; margin:0; font-size:13px; color:var(--text-secondary); }
+.pf-order-amount { color:var(--text); font-weight:700; font-variant-numeric:tabular-nums; }
+.pf-order-dialog .pf-order-review { min-height:44px; border:0; border-radius:8px; color:#fff; font-weight:700; cursor:pointer; }
+.pf-order-dialog.is-buy .pf-order-review { background:var(--order-buy-fill); }
+.pf-order-dialog.is-sell .pf-order-review { background:var(--order-sell-fill); }
+.pf-order-fields:disabled .pf-order-review { opacity:.5; cursor:default; }
+.pf-order-confirm:not(:empty) { margin-top:16px; padding:12px; border:1px solid var(--border); border-radius:8px; font-size:13px; }
+.pf-order-confirm p { margin:4px 0; }
+.pf-order-confirm-line { font-size:15px; }
+.pf-order-confirm-line.is-buy strong { color:var(--up); }
+.pf-order-confirm-line.is-sell strong { color:var(--down); }
+.pf-order-warning { color:var(--warning); }
+.pf-order-dialog .pf-order-submit { width:100%; min-height:46px; margin-top:8px; border:0; border-radius:8px; color:#fff; font-weight:700; cursor:pointer; }
+.pf-order-submit.is-buy { background:var(--order-buy-fill); }
+.pf-order-submit.is-sell { background:var(--order-sell-fill); }
+.pf-order-today h3 { margin:20px 0 6px; font-size:15px; }
+.pf-order-today-table { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.pf-order-today-table th,.pf-order-today-table td { padding:6px; border-top:1px solid var(--border); text-align:left; white-space:nowrap; }
+.pf-order-today-table td small { display:block; color:var(--text-secondary); white-space:normal; }
+.pf-order-today-table .is-buy { color:var(--up); font-weight:600; }
+.pf-order-today-table .is-sell { color:var(--down); font-weight:600; }
+.pf-order-today-table button { min-height:32px; padding:4px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }
+.pf-order-source { color:var(--text-secondary); }
+.pf-order-unconfirmed { margin:4px 0; padding-left:18px; font-size:13px; line-height:1.6; }
+.pf-order-key-created { display:flex; align-items:end; gap:8px; margin:12px 0; }
+.pf-order-key-created[hidden] { display:none; }
+.pf-order-keys-dialog #pfOrderKeysCreate { align-self:end; min-height:44px; }
+.pf-order-key-created label { flex:1; display:grid; gap:4px; font-size:13px; }
+.pf-order-key-created input { min-height:40px; padding:6px 10px; border:1px solid var(--primary); border-radius:6px; background:var(--surface); color:var(--text); font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; }
+.pf-order-key-created button,.pf-order-key-list button { min-height:40px; padding:6px 12px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }
+.pf-order-key-list ul { margin:8px 0; padding:0; list-style:none; }
+.pf-order-key-list li { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:10px 0; border-top:1px solid var(--border); font-size:13px; }
+.pf-order-key-list li small { flex-basis:100%; color:var(--text-secondary); }
+.pf-order-key-list li.is-revoked { opacity:.55; }
+.pf-order-key-usage pre { overflow:auto; padding:10px; border-radius:6px; background:var(--surface-muted); font-size:12px; white-space:pre; }
+@media (max-width:720px) {
+  .pf-order-body { grid-template-columns:1fr; }
+  .pf-order-stepper input { font-size:16px; }
+}
+/* 🔔 알림 창의 체결 알림 팝업 설정 (portfolio-alerts.js) */
+.pf-alert-trade-toasts label { display:flex; align-items:center; gap:8px; margin:6px 0; font-size:14px; cursor:pointer; }
+.pf-alert-trade-toasts input[type="checkbox"] { width:18px; height:18px; }

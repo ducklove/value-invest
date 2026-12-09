@@ -190,7 +190,9 @@ async def test_background_uses_two_connections_with_separate_30_registration_lim
          patch.object(realtime.account_holdings, "list_positions", AsyncMock(return_value=rows)), \
          patch.object(realtime, "sync_account", AsyncMock()), patch.object(realtime, "stream", side_effect=stream):
         await asyncio.wait_for(realtime.run(stop), 2)
-    assert len(calls) == 2 and all(len(codes) + len(options.get("notice_channels", ())) == 30 for codes, options in calls)
+    # 알림 채널이 있는 국내 연결은 주문 창 호가용 1자리를 남긴다.
+    assert len(calls) == 2 and all(len(codes) + len(options.get("notice_channels", ()))
+                                   + (realtime.BOOK_SLOTS if options.get("notice_channels") else 0) == 30 for codes, options in calls)
     domestic = next(codes for codes, options in calls if not options.get("foreign"))
     assert domestic[0] == "KRX_GOLD"
     assert len(next(codes for codes, options in calls if options.get("foreign"))) == 30

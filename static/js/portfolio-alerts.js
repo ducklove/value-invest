@@ -46,6 +46,42 @@ function pfOpenAlerts() {
   pfAlertsLoadList();
   pfAlertsLoadCalendarSummary();
   pfAlertsLoadQuietHours();
+  pfAlertsLoadTradeToasts();
+}
+
+// 체결 알림 팝업 설정(trade-toasts.js). 메신저 알림과 별개로 열린 화면에만 뜬다.
+async function pfAlertsLoadTradeToasts() {
+  const el = document.getElementById('pfAlertTradeToasts');
+  if (!el || typeof tradeToastSettings !== 'function') return;
+  el.textContent = '설정 확인 중…';
+  const settings = await tradeToastSettings(true);
+  const box = (key, label) => `<label><input type="checkbox" data-trade-toast="${key}" ${settings[key] ? 'checked' : ''}> ${label}</label>`;
+  el.innerHTML = '<p class="pf-alert-hint">NH 계좌에서 주문이 체결되면 열려 있는 화면 오른쪽 아래에 잠깐 표시합니다. 포커스를 가져가지 않습니다.</p>'
+    + box('popup', '체결 팝업 표시')
+    + box('sound', '체결 소리')
+    + box('external', 'MTS·HTS 등 외부에서 낸 주문의 체결도 알리기')
+    + '<p class="pf-alert-hint" id="pfAlertTradeToastStatus" role="status"></p>';
+  if (!el.dataset.bound) {
+    el.dataset.bound = '1';
+    el.addEventListener('change', event => {
+      const input = event.target.closest('[data-trade-toast]');
+      if (input) pfAlertsSaveTradeToast(input);
+    });
+  }
+}
+
+async function pfAlertsSaveTradeToast(input) {
+  const status = document.getElementById('pfAlertTradeToastStatus');
+  input.disabled = true;
+  try {
+    await tradeToastSaveSettings({ [input.dataset.tradeToast]: input.checked });
+    if (status) status.textContent = '저장했습니다.';
+  } catch (error) {
+    input.checked = !input.checked;
+    if (status) status.textContent = error.message;
+  } finally {
+    input.disabled = false;
+  }
 }
 
 async function pfAlertsLoadQuietHours() {

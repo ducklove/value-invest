@@ -1038,6 +1038,48 @@ CREATE TABLE IF NOT EXISTS futures_rollover_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_futures_rollover_orders_parent ON futures_rollover_orders(rollover_id);
 
+-- 외부 프로젝트가 주문 API를 호출할 때 쓰는 키. 원문은 발급 응답에서 한 번만 보여 주고 해시만 둔다.
+CREATE TABLE IF NOT EXISTS order_api_keys (
+    key_id TEXT PRIMARY KEY,
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    key_hint TEXT NOT NULL,
+    max_order_amount INTEGER NOT NULL CHECK (max_order_amount > 0),
+    daily_order_limit INTEGER NOT NULL CHECK (daily_order_limit > 0),
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_order_api_keys_user ON order_api_keys(google_sub, created_at);
+
+-- 국내주식 주문 원장. 전송 전에 행을 먼저 쓰고, 접수 여부를 모르면 unknown으로 남겨 재전송하지 않는다.
+CREATE TABLE IF NOT EXISTS broker_orders (
+    order_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    environment TEXT NOT NULL CHECK (environment IN ('live', 'mock')),
+    source TEXT NOT NULL,
+    api_key_id TEXT,
+    client_order_id TEXT,
+    stock_code TEXT NOT NULL,
+    stock_name TEXT,
+    side TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
+    order_type TEXT NOT NULL CHECK (order_type IN ('limit', 'market')),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    price REAL,
+    order_date TEXT NOT NULL,
+    broker_order_no TEXT,
+    state TEXT NOT NULL CHECK (state IN ('sending', 'accepted', 'rejected', 'unknown', 'cancelled')),
+    message TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_broker_orders_account ON broker_orders(google_sub, account_id, order_date);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_broker_orders_client ON broker_orders(google_sub, source, client_order_id)
+    WHERE client_order_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS household_assets (
     asset_id TEXT PRIMARY KEY,
     google_sub TEXT NOT NULL,

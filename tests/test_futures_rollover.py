@@ -418,6 +418,12 @@ class NamuhOrderSubmitTests(TempDbMixin):
             await self.send(lambda request: httpx.Response(400, json={"rsp_cd": "IGW00001", "rsp_msg": "형식 오류"}))
         self.assertNotIsInstance(caught.exception, namuh_orders.OrderOutcomeUnknown)
         self.assertEqual(namuh_orders.safe_message("계좌 12345678901 증거금 부족"), "계좌 ••• 증거금 부족")
+        # 국내주식 주문은 시장 주문번호(mkt_orr_no)를 받아야 접수된 것이다.
+        stock = lambda request: httpx.Response(200, json={"rsp_cd": "00000", "Output_0": {"mkt_orr_no": 31, "orr_no": 0}})  # noqa: E731
+        self.assertEqual((await self.send(stock, path=namuh_orders.STOCK_BUY))["order_no"], "31")
+        with self.assertRaises(namuh_orders.OrderOutcomeUnknown):
+            await self.send(lambda request: httpx.Response(200, json={"rsp_cd": "00000", "Output_0": {"orr_no": 31}}),
+                            path=namuh_orders.STOCK_SELL)
 
     async def test_lost_response_is_unknown_and_never_resent(self):
         calls = []
@@ -448,5 +454,5 @@ class NamuhOrderSubmitTests(TempDbMixin):
         self.assertEqual((await self.send(respond))["order_no"], "7")
         self.assertEqual(auth, ["Bearer old-token", "Bearer new-token"])
         with self.assertRaisesRegex(BrokerError, "허용되지 않은"):
-            await self.send(respond, path="/krstock/order/v1/cashBuy")
+            await self.send(respond, path="/krstock/order/v1/creditBuy")
         self.assertNotIn("/krfuture/order/v1/day", namuh.READ_PATHS)

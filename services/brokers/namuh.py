@@ -1,6 +1,6 @@
 """NH 공식 REST 조회 어댑터. 경로 허용 목록에 주문 API는 없다.
 
-선물 롤오버 주문은 services/brokers/namuh_orders.py가 별도 허용 목록으로 보낸다.
+선물 롤오버·국내주식 주문은 services/brokers/namuh_orders.py가 별도 허용 목록으로 보낸다.
 """
 
 import asyncio
@@ -31,6 +31,9 @@ READ_PATHS = frozenset({"/n2/acctinfo", "/common/inquiry/v1/totalTransaction", "
                         "/krfuture/inquiry/v1/nightBalance", "/krfuture/inquiry/v1/margin",
                         # 선물 롤오버 주문의 체결·잔량 확인(services/brokers/futures_rollover.py).
                         "/krfuture/inquiry/v1/orderExecutionHistory",
+                        # 국내주식 주문 화면의 당일 주문·가능수량(services/brokers/stock_orders.py).
+                        "/krstock/inquiry/v1/dailyOrderExecution", "/krstock/inquiry/v1/sellableQuantity",
+                        "/krstock/inquiry/v1/buyableQuantity",
                         "/gbfuture/inquiry/v1/deposit", "/gbfuture/inquiry/v1/margin"})
 _locks: dict[str, asyncio.Lock] = {}
 _last_call: dict[str, float] = {}

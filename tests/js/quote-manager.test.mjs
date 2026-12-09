@@ -208,6 +208,29 @@ function createHarness({ wsThrows = false, quotes = {} } = {}) {
   return { w, qm, clock, MockWebSocket, wsAttempts, fetchCalls, ticks };
 }
 
+test('체결·호가 메시지는 window 이벤트로 넘기고, 주문 창 호가 구독은 재연결 때 다시 요청한다', () => {
+  const {qm, MockWebSocket, w} = createHarness();
+  const seen = [];
+  for (const type of ['fill', 'orderbook', 'orderbook_status']) w.addEventListener(`vi:${type}`, event => seen.push([type, event.detail.code]));
+  assert.equal(qm.watchOrderbook('acc-1', '005930'), false);  // 연결 전에는 보관만 한다.
+  qm.connect();
+  const ws = MockWebSocket.instances[0];
+  ws.onopen();
+  assert.deepEqual(ws.sent.find(message => message.action === 'orderbook'), {action:'orderbook', account_id:'acc-1', code:'005930'});
+  ws.onmessage({data: JSON.stringify({type:'fill', id:'f1', code:'005930'})});
+  ws.onmessage({data: JSON.stringify({type:'orderbook', code:'005930', asks:[[70100, 5]], bids:[]})});
+  ws.onmessage({data: JSON.stringify({type:'orderbook_status', code:'005930', state:'live'})});
+  assert.deepEqual(seen, [['fill','005930'], ['orderbook','005930'], ['orderbook_status','005930']]);
+  assert.equal(qm.watchOrderbook(null, null), true);
+  assert.deepEqual(ws.sent.at(-1), {action:'orderbook', account_id:'', code:''});
+  ws.onclose({code:1006});
+  qm.connect();
+  const next = MockWebSocket.instances.at(-1);
+  next.onopen();
+  assert.ok(!next.sent.some(message => message.action === 'orderbook'));
+  qm.disconnect();
+});
+
 test("통합 WebSocket 권한이 거절되면 슬롯을 해제하고 폴링을 유지한다", async () => {
   const { qm, MockWebSocket } = createHarness();
   qm.connect();

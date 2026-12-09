@@ -46,6 +46,23 @@ const QuoteManager = {
   namuhAutoSlot: false,
   namuhKisPaused: false,
   sharedMode: false,
+  orderbookWatch: null,
+
+  // 주문 창의 실시간 호가. 서버가 이 사용자의 NH 주식 계좌 키로 한 종목만 구독해 준다.
+  watchOrderbook(accountId, code) {
+    this.orderbookWatch = accountId && code ? { account_id: String(accountId), code: String(code) } : null;
+    return this._sendOrderbookWatch();
+  },
+
+  _sendOrderbookWatch() {
+    if (!this.connected || !this.ws) return false;
+    try {
+      this.ws.send(JSON.stringify({ action: 'orderbook', ...(this.orderbookWatch || { account_id: '', code: '' }) }));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
 
   setNamuhLinked(linked) {
     if (this.namuhLinked === !!linked) return;
@@ -181,6 +198,7 @@ const QuoteManager = {
       this._syncControlUi();
       if (this.desiredActive && !this.namuhLinked) this._requestActiveSlot();
       this._syncNamuhFallback();
+      if (this.orderbookWatch) this._sendOrderbookWatch();
     };
     this.ws.onmessage = (event) => {
       if (this.ws !== socket) return;
@@ -190,6 +208,9 @@ const QuoteManager = {
           this._markWsQuoteFresh(msg.code, msg);
           if (this.onQuote) this.onQuote(msg.code, msg);
           this._syncControlUi();
+        } else if (msg.type === 'fill' || msg.type === 'orderbook' || msg.type === 'orderbook_status') {
+          // 체결 알림(trade-toasts.js)과 주문 창 호가(portfolio-broker-order.js)가 듣는다.
+          window.dispatchEvent(new CustomEvent(`vi:${msg.type}`, { detail: msg }));
         } else if (msg.type === 'market_indicators') {
           this.marketIndicators = mergeMarketIndicatorMap(this.marketIndicators, msg.data);
           this.onIndicators?.(this.marketIndicators);

@@ -79,6 +79,10 @@
       } else if ((el = t.closest('.js-pf-distribution'))) {
         e.preventDefault();
         loadFeatureScripts('distributions').then(() => pfOpenDistribution()).catch(err => reportApiError(err, '분배금 출금'));
+      } else if ((el = t.closest('.js-pf-order'))) {
+        e.preventDefault();
+        const code = codeFromTr(el);
+        loadFeatureScripts('order').then(() => pfOpenBrokerOrder(code)).catch(err => reportApiError(err, '주문 창'));
       } else if ((el = t.closest('.js-pf-trade'))) {
         e.preventDefault();
         const code = codeFromTr(el);

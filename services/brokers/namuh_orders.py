@@ -1,4 +1,4 @@
-"""NH 국내파생 주간 주문·취소 전송. 선물 롤오버 전용이며 조회 어댑터(namuh.READ_PATHS)와 분리한다.
+"""NH 주문·취소 전송: 국내파생 주간(선물 롤오버)과 국내주식 현금 주문. 조회 어댑터(namuh.READ_PATHS)와 분리한다.
 
 - 401(토큰 무효)만 토큰을 새로 받아 한 번 다시 보낸다. 게이트웨이가 처리하지 않은 요청이다.
 - 연결 전 실패·429는 전송되지 않은 것으로 보고 오류를 돌려준다.
@@ -22,7 +22,12 @@ from services.brokers import namuh
 logger = logging.getLogger(__name__)
 ORDER = "/krfuture/order/v1/day"
 CANCEL = "/krfuture/order/v1/dayCancel"
-ORDER_PATHS = frozenset({ORDER, CANCEL})
+STOCK_BUY = "/krstock/order/v1/cashBuy"
+STOCK_SELL = "/krstock/order/v1/cashSell"
+STOCK_CANCEL = "/krstock/order/v1/cancel"
+ORDER_PATHS = frozenset({ORDER, CANCEL, STOCK_BUY, STOCK_SELL, STOCK_CANCEL})
+# 접수 판정에 쓰는 응답 주문번호 필드. 국내주식은 정정·취소에 쓰는 시장주문번호다.
+NUMBER_FIELD = {STOCK_BUY: "mkt_orr_no", STOCK_SELL: "mkt_orr_no", STOCK_CANCEL: "mkt_orr_no"}
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 
 
@@ -37,14 +42,14 @@ def safe_message(raw) -> str:
     return re.sub(r"\d{8,}", "•••", str(raw or "")).strip()[:200]
 
 
-def _order_number(data: dict) -> str | None:
+def _order_number(data: dict, field: str = "orr_no") -> str | None:
     block = data.get("Output_0")
     if isinstance(block, list) and len(block) == 1:
         block = block[0]
     if not isinstance(block, dict):
         return None
     try:
-        number = int(str(block.get("orr_no", "")).strip())
+        number = int(str(block.get(field, "")).strip())
     except ValueError:
         return None
     return str(number) if number > 0 else None
@@ -95,7 +100,7 @@ async def submit(user: str, cid: str, environment: str, path: str, body: dict) -
             # 게이트웨이(IGW) 단계의 4xx는 주문 처리 전에 거절된 요청이다.
             logger.info("NH 주문 거절: path=%s status=%s rsp_cd=%s", path, response.status_code, code)
             raise BrokerError(f"NH가 주문을 거절했습니다: {detail}")
-        number = _order_number(data)
+        number = _order_number(data, NUMBER_FIELD.get(path, "orr_no"))
         if not number:
             # 블록이 빠진 성공 응답과 거절을 메시지로 구분하지 않는다. 호출자가 체결내역으로 확인한다.
             logger.info("NH 주문번호 없음: path=%s rsp_cd=%s", path, code)

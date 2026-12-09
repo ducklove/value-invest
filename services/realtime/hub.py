@@ -41,10 +41,14 @@ class Client:
     pending: dict = field(default_factory=dict)
     wake: asyncio.Event = field(default_factory=asyncio.Event)
     plan: dict = field(default_factory=dict)
+    book: tuple[str, str] | None = None  # (NH credential id, stock code) while an order window is open
 
     def put(self, message):
-        # Prices coalesce per symbol. A slow browser never blocks the upstream socket.
-        key = ("quote", message["code"]) if message.get("type") == "quote" else message["type"]
+        # Prices and order books coalesce per symbol. Fills never coalesce: each one is a separate event.
+        # A slow browser never blocks the upstream socket.
+        kind = message.get("type")
+        key = ((kind, message["code"]) if kind in {"quote", "orderbook"} else
+               ("fill", message["id"]) if kind == "fill" else kind)
         if key == "market_indicators" and key in self.pending:
             message = {**message, "data": {**self.pending[key]["data"], **message["data"]}}
         self.pending[key] = message
@@ -101,13 +105,33 @@ class QuoteHub:
         wanted = {code for codes in client.requested.values() for code in codes}
         client.wanted = wanted
         for key in list(client.pending):
-            if isinstance(key, tuple) and key[1] not in wanted:
+            if isinstance(key, tuple) and key[0] == "quote" and key[1] not in wanted:
                 client.pending.pop(key)
         self._wake.set()
         for code in wanted:
             quote = self.quote(client.user, code)
             if quote:
                 client.put(quote)
+
+    def notify(self, user, message):
+        """Deliver a private account event (fill, order book) to every browser of that user only."""
+        if not user:
+            return
+        for client in self.clients:
+            if client.user != user:
+                continue
+            if message.get("type") == "orderbook" and (not client.book or client.book[1] != message.get("code")):
+                continue
+            client.put(message)
+
+    def watch_book(self, client, cid, code):
+        """One order book per browser. The NH socket of that key subscribes while any browser watches."""
+        client.book = (cid, code) if cid and code else None
+        if not client.book:
+            client.pending.pop(("orderbook", code), None)
+
+    def book_codes(self, cid):
+        return {client.book[1] for client in self.clients if client.book and client.book[0] == cid}
 
     def quote(self, user, code):
         candidates = [self.cache.get((None, code)), self.cache.get((user, code))]
