@@ -141,3 +141,28 @@ test('모바일 /portfolio?focus= 진입은 맨 위 고정(holdPageScrollTop)을
     } finally { w.close(); }
   }
 });
+
+test('/portfolio?order= 딥링크는 선택적 mode=algo|switch 를 pfOpenBrokerOrder 로 전달하고, 생략 시 기존 동작을 유지한다', async () => {
+  const cases = [
+    ['/portfolio?order=005930&account=acc-1&mode=algo', 'algo'],
+    ['/portfolio?order=005930&account=acc-1&mode=switch', 'switch'],
+    ['/portfolio?order=005930&account=acc-1', undefined],
+    ['/portfolio?order=005930&account=acc-1&mode=unknown', undefined],
+  ];
+  for (const [path, expectedMode] of cases) {
+    const opened = [];
+    const { w, ready } = bootApp(path, {
+      loadFeatureScripts: async (group) => { assert.equal(group, 'order'); },
+      pfOpenBrokerOrder: (code, options) => { opened.push([code, options]); },
+      showToast: () => {},
+    });
+    try {
+      await ready;
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(opened.length, 1, path);
+      assert.equal(opened[0][0], '005930');
+      assert.equal(opened[0][1].accountId, 'acc-1');
+      assert.equal(opened[0][1].mode, expectedMode);
+    } finally { w.close(); }
+  }
+});

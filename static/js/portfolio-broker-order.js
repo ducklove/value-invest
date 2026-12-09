@@ -93,7 +93,7 @@ async function pfOpenBrokerOrder(code, options = {}) {
   _pfOrdEl('Price').value = PfOrder.priceTouched ? String(Number(options.price)) : '';
   _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="limit"]').checked = true;
   _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="market"]').disabled = false;
-  pfOrderSetMode(options.mode === 'algo' ? 'algo' : 'normal', { silent: true });
+  pfOrderSetMode(options.mode === 'algo' ? 'algo' : options.mode === 'switch' ? 'switch' : 'normal', { silent: true });
   pfOrderSetSide(options.side === 'sell' ? 'sell' : 'buy', { keepPrice: true, silent: true });
   pfOrderTypeChanged();
   _pfOrdEl('Fields').disabled = true;
@@ -120,6 +120,7 @@ async function pfOpenBrokerOrder(code, options = {}) {
     pfOrderStartFeed();
     pfOrderLoadToday();
     if (typeof pfAlgoOrderOnOpen === 'function') pfAlgoOrderOnOpen();
+    if (typeof pfAlgoSwitchOnOpen === 'function') pfAlgoSwitchOnOpen();
   } catch (error) {
     if (generation === PfOrder.generation) _pfOrdStatus(error.message);
   }
@@ -345,24 +346,35 @@ function pfOrderOnFill(fill) {
 
 function pfOrderSetMode(mode, { silent = false } = {}) {
   const algoAvailable = typeof pfAlgoOrderSetMode === 'function';
-  PfOrder.mode = mode === 'algo' && algoAvailable ? 'algo' : 'normal';
+  const switchAvailable = typeof pfAlgoSwitchSetMode === 'function';
+  PfOrder.mode = mode === 'algo' && algoAvailable ? 'algo'
+    : mode === 'switch' && switchAvailable ? 'switch'
+    : 'normal';
   const modes = _pfOrdEl('Modes');
   if (modes) {
     for (const button of modes.querySelectorAll('[data-order-mode]')) {
       button.setAttribute('aria-pressed', String(button.dataset.orderMode === PfOrder.mode));
     }
   }
+  const isNormal = PfOrder.mode === 'normal';
   const isAlgo = PfOrder.mode === 'algo';
-  if (_pfOrdEl('NormalFields')) _pfOrdEl('NormalFields').hidden = isAlgo;
+  const isSwitch = PfOrder.mode === 'switch';
+  if (_pfOrdEl('Sides')) _pfOrdEl('Sides').hidden = isSwitch;
+  if (_pfOrdEl('NormalFields')) _pfOrdEl('NormalFields').hidden = !isNormal;
   if (_pfOrdEl('AlgoFields')) _pfOrdEl('AlgoFields').hidden = !isAlgo;
-  if (_pfOrdEl('Today')) _pfOrdEl('Today').hidden = isAlgo;
+  if (_pfOrdEl('SwitchFields')) _pfOrdEl('SwitchFields').hidden = !isSwitch;
+  if (_pfOrdEl('Today')) _pfOrdEl('Today').hidden = !isNormal;
   if (_pfOrdEl('AlgoList')) _pfOrdEl('AlgoList').hidden = !isAlgo;
+  if (_pfOrdEl('SwitchList')) _pfOrdEl('SwitchList').hidden = !isSwitch;
   if (!isAlgo && _pfOrdEl('AlgoConfirm')) { _pfOrdEl('AlgoConfirm').innerHTML = ''; _pfOrdEl('AlgoConfirm').hidden = true; }
   if (!isAlgo && _pfOrdEl('AlgoSubmit')) _pfOrdEl('AlgoSubmit').hidden = true;
-  if (isAlgo) _pfOrdClearConfirm();
+  if (!isSwitch && _pfOrdEl('SwitchConfirm')) { _pfOrdEl('SwitchConfirm').innerHTML = ''; _pfOrdEl('SwitchConfirm').hidden = true; }
+  if (!isSwitch && _pfOrdEl('SwitchSubmit')) _pfOrdEl('SwitchSubmit').hidden = true;
+  if (!isNormal) _pfOrdClearConfirm();
   if (!silent) {
     _pfOrdStatus('');
     if (algoAvailable) pfAlgoOrderSetMode(PfOrder.mode);
+    if (switchAvailable) pfAlgoSwitchSetMode(PfOrder.mode);
   }
 }
 
@@ -420,6 +432,7 @@ function pfOrderPickPrice(price) {
     if (typeof pfAlgoOrderPickPrice === 'function') pfAlgoOrderPickPrice(price);
     return;
   }
+  if (PfOrder.mode === 'switch') return;
   _pfOrdEl('Form').querySelector('input[name="pfOrderType"][value="limit"]').checked = true;
   pfOrderTypeChanged();
   PfOrder.priceTouched = true;
@@ -497,6 +510,10 @@ function pfOrderReview(event) {
   event?.preventDefault();
   if (PfOrder.mode === 'algo') {
     if (typeof pfAlgoOrderReview === 'function') pfAlgoOrderReview();
+    return;
+  }
+  if (PfOrder.mode === 'switch') {
+    if (typeof pfAlgoSwitchReview === 'function') pfAlgoSwitchReview();
     return;
   }
   try {
@@ -629,6 +646,7 @@ function pfOrderCleanup() {
   PfOrder.feed = 'idle';
   if (typeof QuoteManager !== 'undefined') QuoteManager.watchOrderbook(null, null);
   if (typeof pfAlgoOrderCleanup === 'function') pfAlgoOrderCleanup();
+  if (typeof pfAlgoSwitchCleanup === 'function') pfAlgoSwitchCleanup();
 }
 
 function pfCloseBrokerOrder() {
@@ -727,7 +745,7 @@ _pfOrdEl('Account').addEventListener('change', pfOrderAccountChanged);
 _pfOrdEl('Form').addEventListener('submit', pfOrderReview);
 _pfOrdEl('Form').addEventListener('change', event => { if (event.target.name === 'pfOrderType') pfOrderTypeChanged(); });
 _pfOrdEl('Form').addEventListener('input', event => {
-  if (PfOrder.mode === 'algo') return;
+  if (PfOrder.mode === 'algo' || PfOrder.mode === 'switch') return;
   if (event.target.id === 'pfOrderPrice') PfOrder.priceTouched = true;
   _pfOrdClearConfirm();
   pfOrderRenderAmount();

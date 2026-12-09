@@ -53,7 +53,7 @@
   브라우저는 `{action:"orderbook", account_id, code, venue}`를 보내고, `orderbook`·`orderbook_status` 메시지에 `venue`가 붙는다. 등록이 거절되거나
   4초 안에 승인되지 않으면 3초마다 REST 호가 조회로 대체한다. 실시간 중에도 1분간 변화가 없으면 한 번 조회해
   확인한다. 창을 닫으면 등록을 반납한다.
-- 딥링크: `/portfolio?order=005930&side=sell&qty=3&price=70500&account=<account_id>&venue=NXT` — 창을 채워서 열기만 하고
+- 딥링크: `/portfolio?order=005930&side=sell&qty=3&price=70500&account=<account_id>&venue=NXT` (선택 `&mode=algo|switch`로 분할 주문·교체 매매 모드로 바로 열 수 있음) — 창을 채워서 열기만 하고
   **보내지는 않는다**. 브라우저에서 동작하는 형제 프로젝트는 키를 갖지 말고 이 링크를 쓴다.
 
 스팩 헌터는 종목 상세에서 `/spac-order?code=0205H0` 주문 전용 화면을 모달 안에 연다. 호가·계좌 조회와 최종 주문은 허브 세션으로 처리한다. 스팩 헌터에는 주문 API 키나 주문 권한을 전달하지 않는다. 교차 사이트 로그인 쿠키가 차단되면 같은 탭에서 인증한 뒤 스팩 헌터를 배경으로 같은 주문창을 연다.
