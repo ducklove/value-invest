@@ -13,7 +13,18 @@ const PfHousehold = {
   owners: {},
   distribution: null,
   retirementReference: null,
-  portfolioValue: 0,
+  portfolioValue: null,
+  view: 'overview',
+  live: null,
+  today: '',
+  days: [],
+  span: 90,
+  month: '',
+  generation: 0,
+  ledgerSeq: 0,
+  monthSeq: 0,
+  valueSeq: 0,
+  refreshTimer: null,
   updatedAt: null,
   wealthView: null,
 };
@@ -39,36 +50,17 @@ function pfHhColor(category) {
 }
 
 function _pfHouseholdMoney(value) {
+  if (value == null) return '—';
   const amount = Number(value || 0);
   if (typeof fmtKrw === 'function') return `${fmtKrw(amount, 2)}원`;
   return `${Math.round(amount).toLocaleString('ko-KR')}원`;
 }
 
-function _pfHouseholdPortfolioValue() {
-  if (typeof PfStore === 'undefined' || !Array.isArray(PfStore.items)) return 0;
-  return PfStore.items.reduce((total, item) => {
-    const price = typeof quotePriceOrNull === 'function'
-      ? quotePriceOrNull(item.quote || {})
-      : Number(item?.quote?.price);
-    const quantity = Number(item.quantity || 0);
-    return Number.isFinite(price) ? total + price * quantity : total;
-  }, 0);
-}
-
-function pfHouseholdPortfolioValueChanged(value = null) {
-  const next = value === null ? _pfHouseholdPortfolioValue() : Number(value || 0);
-  if (Math.abs(next - PfHousehold.portfolioValue) < 1) return;
-  PfHousehold.portfolioValue = next;
-  if (PfHousehold.loaded && typeof pfActiveTab !== 'undefined' && pfActiveTab === 'household') {
-    _pfHouseholdRenderInsights();
-  }
-}
-
 function _pfHouseholdSummaryData() {
-  let assets = Math.max(0, Number(PfHousehold.portfolioValue || 0));
+  let assets = Number(PfHousehold.portfolioValue || 0);
   let liabilities = 0;
-  let retirementCapital = Number(PfHousehold.portfolioValue || 0);
-  const byCategory = { portfolio: Math.max(0, Number(PfHousehold.portfolioValue || 0)) };
+  let retirementCapital = PfHousehold.retirement?.include_portfolio === false ? 0 : Number(PfHousehold.portfolioValue || 0);
+  const byCategory = { portfolio: Number(PfHousehold.portfolioValue || 0) };
   for (const item of PfHousehold.items) {
     const amount = Math.max(0, Number(item.amount || 0));
     const meta = PfHousehold.categories[item.category] || {};
@@ -179,7 +171,7 @@ function _pfHouseholdTopMilestones(distribution = PfHousehold.distribution) {
 }
 
 function _pfHouseholdRankText(percentile) {
-  if (percentile <= 0) return '순자산 입력 필요';
+  if (percentile <= 0) return '하위 10% 구간';
   const top = Math.max(0.01, 100 - percentile);
   if (top <= 0.01) return '추정 상위 0.01% 이내';
   if (top < 1) return `추정 상위 ${top.toFixed(2).replace(/0$/, '')}%`;
@@ -189,16 +181,47 @@ function _pfHouseholdRankText(percentile) {
 function _pfHouseholdRenderSummary(summary) {
   const root = document.getElementById('pfHouseholdSummary');
   if (!root) return;
-  const percentile = pfHouseholdEstimatePercentile(summary.netWorth);
-  root.innerHTML = `
-    <article><span>총자산</span><strong>${_pfHouseholdMoney(summary.assets)}</strong><small>포트폴리오 자동 반영</small></article>
-    <article><span>총부채</span><strong class="${summary.liabilities > 0 ? 'negative' : ''}">${_pfHouseholdMoney(summary.liabilities)}</strong><small>자산 대비 ${summary.debtRatio.toFixed(1)}%</small></article>
-    <article class="pf-hh-summary-primary"><span>가구 순자산</span><strong>${_pfHouseholdMoney(summary.netWorth)}</strong><small>총자산 − 총부채</small></article>
-    <article><span>전국 위치</span><strong>${escapeHtml(_pfHouseholdRankText(percentile))}</strong><small>${escapeHtml(_pfHouseholdOfficialBracket(summary.netWorth))} · 가구 기준</small></article>`;
+  const value = PfHousehold.portfolioValue;
+  const known = Number.isFinite(value);
+  const cells = [
+    ['가구 순자산', known ? summary.netWorth : null, '총자산 − 총부채'],
+    ['총자산', known ? summary.assets : null, '투자계좌와 직접 등록한 자산'],
+    ['투자계좌', value, '전체 계좌 합산'],
+    ['총부채', summary.liabilities, known && summary.assets > 0 ? '총자산의 ' + summary.debtRatio.toFixed(1) + '%' : '직접 등록한 부채'],
+  ];
+  root.innerHTML = cells.map(([label, amount, note], i) =>
+    `<article class="${i === 0 ? 'pf-hh-summary-primary' : ''}"><span>${label}</span>
+      <strong title="${amount == null ? '' : amount.toLocaleString('ko-KR') + '원'}">${_pfHouseholdMoney(amount)}</strong>
+      <small>${note}</small></article>`).join('');
+  const register = document.getElementById('hhRegisterTotals');
+  if (register) register.textContent = cells.filter((_, i) => i !== 2).map(([label, amount]) =>
+    label + ' ' + _pfHouseholdMoney(amount)).join('   ·   ');
+  const basis = document.getElementById('hhBasis');
+  const live = PfHousehold.live;
+  if (basis) {
+    const time = live?.as_of ? new Date(live.as_of).toLocaleString('ko-KR', {
+      timeZone: 'Asia/Seoul', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    }) : '';
+    const note = !live ? '평가 중' : live.error ? '조회 실패 · 새로고침해 주세요'
+      : live.status === 'partial' ? '평가 보류 · 시세 누락 ' + (live.missing || []).join(', ')
+        : time + ' 조회' + (live.status === 'stale' ? ' · 지연 시세 ' + (live.stale || []).join(', ') : '');
+    basis.textContent = PfHousehold.view === 'monthly' ? '저장된 일별 기록 기준 · 원화'
+      : '전체 계좌 · ' + note;
+    basis.classList.toggle('hh-warning', !!live && live.status !== 'ok' && PfHousehold.view !== 'monthly');
+  }
+  const quality = document.getElementById('hhQuality');
+  const stale = PfHousehold.items.filter(pfHhNeedsReview).length;
+  if (quality) quality.innerHTML = stale
+    ? `<button class="hh-text" onclick="pfHhShow('assets')">평가일 확인 ${stale}건 ›</button>`
+    : '직접 등록 ' + PfHousehold.items.length + '건';
+}
+
+function pfHhNeedsReview(item) {
+  return !item.valuation_date || Date.parse(PfHousehold.today) - Date.parse(item.valuation_date) >= 90 * 86400000;
 }
 
 function _pfHouseholdOverviewWealthMarkup(summary, percentile, distribution) {
-  const width = 760, height = 274, left = 54, right = 734, top = 18, bottom = 220;
+  const width = 760, height = 274, left = 89, right = 718, top = 26, bottom = 220;
   const x = p => left + (right - left) * p / 100;
   const userValue = Math.max(0, summary.netWorth);
   const maxValue = Math.max(_pfHouseholdQuantile(99), userValue);
@@ -212,15 +235,18 @@ function _pfHouseholdOverviewWealthMarkup(summary, percentile, distribution) {
   const markerX = x(markerP);
   const markerY = y(userValue);
   const gridValues = [0, distribution.median, distribution.official_percentiles[7].amount, distribution.official_percentiles[8].amount, maxValue];
+  let previousY = Infinity;
   const grids = [...new Set(gridValues.map(v => Math.round(v)))].map(value => {
     const gy = y(value);
+    if (previousY - gy < 26) return '';
+    previousY = gy;
     return `<line x1="${left}" x2="${right}" y1="${gy}" y2="${gy}" class="pf-hh-chart-grid" />
       <text x="${left - 8}" y="${gy + 4}" text-anchor="end" class="pf-hh-chart-axis">${escapeHtml(value ? _pfHouseholdMoney(value).replace('원', '') : '0')}</text>`;
   }).join('');
   const officialDots = distribution.official_percentiles.map(point =>
     `<circle cx="${x(point.percentile)}" cy="${y(point.amount)}" r="3" class="pf-hh-official-dot"><title>P${point.percentile} 공식 경계 ${_pfHouseholdMoney(point.amount)}</title></circle>`
   ).join('');
-  const xTicks = [0, 20, 40, 60, 80, 90, 100].map(p =>
+  const xTicks = [0, 20, 40, 60, 80, 100].map(p =>
     `<text x="${x(p)}" y="${bottom + 24}" text-anchor="middle" class="pf-hh-chart-axis">P${p}</text>`
   ).join('');
   const chart = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="전국 가구 순자산 백분위 곡선에서 우리 가구의 위치">
@@ -243,7 +269,7 @@ function _pfHouseholdOverviewWealthMarkup(summary, percentile, distribution) {
 
 function _pfHouseholdTopOneWealthMarkup(summary, percentile, distribution) {
   const milestones = _pfHouseholdTopMilestones(distribution);
-  const width = 760, height = 274, left = 72, right = 730, top = 20, bottom = 218;
+  const width = 760, height = 274, left = 100, right = 690, top = 20, bottom = 218;
   const minValue = milestones[0].amount;
   const maxValue = milestones[milestones.length - 1].amount;
   const x = topShare => left + (right - left) * Math.log10(1 / Math.max(0.01, Math.min(1, topShare))) / 2;
@@ -299,6 +325,12 @@ function _pfHouseholdRenderWealth(summary) {
   const toggle = document.getElementById('pfHouseholdWealthViewToggle');
   const distribution = PfHousehold.distribution;
   if (!chart || !badge || !thresholds || !distribution) return;
+  if (PfHousehold.portfolioValue == null || summary.netWorth <= 0) {
+    chart.textContent = PfHousehold.portfolioValue == null ? '평가가 끝나면 순위를 계산합니다.' : '순자산이 0원 이하인 경우 추정 순위는 제공하지 않습니다.';
+    thresholds.replaceChildren();
+    badge.textContent = '—';
+    return;
+  }
   const percentile = pfHouseholdEstimatePercentile(summary.netWorth, distribution);
   badge.textContent = _pfHouseholdRankText(percentile);
   badge.dataset.tone = percentile >= 90 ? 'top' : percentile >= 50 ? 'middle' : 'base';
@@ -354,10 +386,15 @@ function _pfHouseholdRenderMix(summary) {
     </div>`;
   }).join('') : '<div class="pf-risk-empty">전국 자산구성 자료가 없습니다.</div>';
   const sourceUrl = PfHousehold.distribution?.source_url || '#';
-  root.innerHTML = `<div class="pf-hh-broad-compare"><div class="pf-hh-broad-title"><strong>내 자산군 vs 전국 평균</strong><span>총자산 기준 · ${escapeHtml(official?.as_of || '')}</span></div>${broadComparison}
-      <p><i></i>막대는 내 비중, 세로선은 전국 평균 · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener">2025 가계금융복지조사</a></p></div>
-    <div class="pf-hh-mix-body"><div class="pf-hh-donut-wrap">
-      <div class="pf-hh-donut" style="background:${segments.length ? `conic-gradient(${segments.join(',')})` : 'var(--border)'}"><div><strong>${_pfHouseholdMoney(summary.netWorth)}</strong><span>순자산</span></div></div>
+  const national = document.getElementById('hhNationalMix');
+  if (national) national.innerHTML = `<div class="pf-hh-broad-compare"><div class="pf-hh-broad-title"><strong>내 자산군 vs 전국 평균</strong><span>총자산 기준 · ${escapeHtml(official?.as_of || '')}</span></div>${broadComparison}
+      <p><i></i>막대는 내 비중, 세로선은 전국 평균 · <a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener">2025 가계금융복지조사</a></p></div>`;
+  if (national && (PfHousehold.portfolioValue == null || PfHousehold.portfolioValue < 0 || summary.assets <= 0)) {
+    national.textContent = root.textContent = '자산 평가액을 확인한 후 구성을 표시합니다.';
+    return;
+  }
+  root.innerHTML = `<div class="pf-hh-mix-body"><div class="pf-hh-donut-wrap">
+      <div class="pf-hh-donut" style="background:${segments.length ? `conic-gradient(${segments.join(',')})` : 'var(--border)'}"><div><strong>${_pfHouseholdMoney(summary.assets)}</strong><span>총자산</span></div></div>
       <div class="pf-hh-debt-meter"><span><b>부채비율</b><strong>${summary.debtRatio.toFixed(1)}%</strong></span><div><i style="width:${Math.min(100, summary.debtRatio)}%"></i></div></div>
     </div><div class="pf-hh-mix-list">${legend}</div></div>`;
 }
@@ -374,43 +411,69 @@ function _pfHouseholdOwnerOptions(selected) {
   ).join('');
 }
 
+function pfHhCompactItem(item) {
+  const label = PfHousehold.categories[item.category]?.label || '';
+  const sign = item.category === 'liability' ? '−' : '';
+  return `<span>${escapeHtml(item.name || '새 항목')}<small>${escapeHtml(label)} · ${escapeHtml(item.valuation_date || '평가일 미상')}${pfHhNeedsReview(item) ? ' · 확인 필요' : ''}</small></span>
+    <b>${sign}${_pfHouseholdMoney(item.amount)}</b>`;
+}
+
+function pfHhToggleRow(button, index) {
+  const item = PfHousehold.items[index];
+  item._expanded = !item._expanded;
+  button.setAttribute('aria-expanded', String(item._expanded));
+  button.innerHTML = pfHhCompactItem(item);
+}
+
 function _pfHouseholdRenderAssets() {
   const root = document.getElementById('pfHouseholdAssets');
   if (!root) return;
   const portfolioRow = `<div class="pf-hh-asset-row pf-hh-asset-fixed">
     <span class="pf-hh-asset-type"><i style="background:${pfHhColor('portfolio')}"></i>투자 포트폴리오</span>
-    <span>보유종목 자동 합산</span><span>가구 공동</span><strong>${_pfHouseholdMoney(PfHousehold.portfolioValue)}</strong>
-    <label class="pf-hh-retire-check"><input type="checkbox" checked disabled> 포함</label><span></span>
+    <span>전체 계좌 자동 합산</span><span>가구 공동</span><strong id="hhPortfolioAmount">${_pfHouseholdMoney(PfHousehold.portfolioValue)}</strong><span>조회 시점</span>
+    <label class="pf-hh-retire-check"><input type="checkbox" ${PfHousehold.retirement?.include_portfolio !== false ? 'checked' : ''} onchange="pfHhPortfolioEligible(this.checked)"> 노후재원</label><span></span>
   </div>`;
   const rows = PfHousehold.items.map((item, index) => {
     const color = pfHhColor(item.category);
     return `<div class="pf-hh-asset-row" data-index="${index}">
+      <button type="button" class="hh-compact" aria-expanded="${!!item._expanded}" onclick="pfHhToggleRow(this,${index})">${pfHhCompactItem(item)}</button>
       <label><span class="pf-hh-mobile-label">분류</span><select aria-label="자산 분류" onchange="pfHouseholdUpdateItem(${index},'category',this.value)">${_pfHouseholdCategoryOptions(item.category)}</select></label>
       <label><span class="pf-hh-mobile-label">이름</span><input aria-label="자산 이름" maxlength="60" value="${escapeHtml(item.name || '')}" oninput="pfHouseholdUpdateItem(${index},'name',this.value)"></label>
       <label><span class="pf-hh-mobile-label">소유</span><select aria-label="소유 구분" onchange="pfHouseholdUpdateItem(${index},'owner',this.value)">${_pfHouseholdOwnerOptions(item.owner)}</select></label>
       <label class="pf-hh-amount-field"><span class="pf-hh-mobile-label">금액</span><i style="background:${color}"></i><input aria-label="자산 금액" inputmode="numeric" value="${Number(item.amount || 0).toLocaleString('ko-KR')}" oninput="pfHouseholdUpdateItem(${index},'amount',this.value)" onblur="pfHouseholdNormalizeAmount(this,${index})"><span>원</span></label>
+      <label class="hh-date"><span class="pf-hh-mobile-label">평가일</span><input type="date" aria-label="평가일" class="${pfHhNeedsReview(item) ? 'hh-old' : ''}" max="${PfHousehold.today}" value="${escapeHtml(item.valuation_date || '')}" onchange="pfHouseholdUpdateItem(${index},'valuation_date',this.value)"></label>
       <label class="pf-hh-retire-check"><input type="checkbox" ${item.retirement_eligible ? 'checked' : ''} onchange="pfHouseholdUpdateItem(${index},'retirement_eligible',this.checked)"> 노후재원</label>
       <button class="pf-hh-remove-btn" type="button" aria-label="${escapeHtml(item.name || '자산')} 삭제" onclick="pfHouseholdRemoveAsset(${index})">삭제</button>
     </div>`;
   }).join('');
-  root.innerHTML = `<div class="pf-hh-asset-head"><span>분류</span><span>자산 이름</span><span>소유</span><span>현재 금액</span><span>노후재원</span><span></span></div>${portfolioRow}${rows || '<div class="pf-hh-assets-empty">아직 추가 자산이 없습니다. 부동산이나 여유자금부터 등록해 보세요.</div>'}`;
+  root.innerHTML = `<div class="pf-hh-asset-head"><span>분류</span><span>자산 이름</span><span>소유</span><span>현재 금액</span><span>평가일</span><span>노후재원</span><span></span></div>${portfolioRow}${rows || '<div class="pf-hh-assets-empty">아직 추가 자산이 없습니다. 부동산이나 여유자금부터 등록해 보세요.</div>'}`;
 }
 
 function _pfHouseholdDefaultItem() {
   return {
     asset_id: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     category: 'cash',
-    name: '여유자금',
+    name: '',
+    _expanded: true,
+    valuation_date: PfHousehold.today,
     owner: 'household',
     amount: 0,
     retirement_eligible: true,
   };
 }
 
+function pfHhPortfolioEligible(value) {
+  PfHousehold.retirement.include_portfolio = value;
+  _pfHouseholdSetDirty();
+  _pfHouseholdRenderInsights();
+}
+
 function _pfHouseholdSetDirty() {
+  const button = document.getElementById('pfHouseholdSaveBtn');
+  if (button) button.disabled = false;
   PfHousehold.dirty = true;
   const status = document.getElementById('pfHouseholdSaveStatus');
-  if (status) status.textContent = '저장되지 않은 변경사항';
+  if (status) status.textContent = '저장 전 미리보기';
 }
 
 function pfHouseholdAddAsset() {
@@ -424,6 +487,7 @@ function pfHouseholdAddAsset() {
 
 function pfHouseholdRemoveAsset(index) {
   if (!PfHousehold.items[index]) return;
+  if (PfHousehold.items[index].name && !confirm('목록에서 삭제할까요? 전체 저장 후 반영됩니다.')) return;
   PfHousehold.items.splice(index, 1);
   _pfHouseholdSetDirty();
   _pfHouseholdRenderAssets();
@@ -438,9 +502,22 @@ function _pfHouseholdParseAmount(value) {
 function pfHouseholdUpdateItem(index, field, value) {
   const item = PfHousehold.items[index];
   if (!item) return;
-  if (field === 'amount') item.amount = _pfHouseholdParseAmount(value);
+  if (field === 'amount') {
+    item.amount = _pfHouseholdParseAmount(value);
+    if (!item._dateChosen) item.valuation_date = PfHousehold.today;
+  } else if (field === 'valuation_date') {
+    item.valuation_date = value;
+    item._dateChosen = true;
+  }
   else if (field === 'retirement_eligible') item.retirement_eligible = Boolean(value);
   else item[field] = value;
+  const button = document.querySelector(`#pfHouseholdAssets [data-index="${index}"] .hh-compact`);
+  if (button) button.innerHTML = pfHhCompactItem(item);
+  const dateInput = document.querySelector(`#pfHouseholdAssets [data-index="${index}"] input[type=date]`);
+  if (dateInput) {
+    dateInput.value = item.valuation_date || '';
+    dateInput.classList.toggle('hh-old', pfHhNeedsReview(item));
+  }
   if (field === 'category') {
     item.retirement_eligible = Boolean(PfHousehold.categories[value]?.retirement_default);
     _pfHouseholdRenderAssets();
@@ -514,6 +591,7 @@ function _pfHouseholdFormNumber(id, fallback = 0, nullable = false) {
 function pfHouseholdRetirementChanged({ markDirty = true } = {}) {
   if (!PfHousehold.retirement) PfHousehold.retirement = {};
   PfHousehold.retirement = {
+    include_portfolio: PfHousehold.retirement.include_portfolio !== false,
     household_type: document.getElementById('pfHrHouseholdType')?.value || 'couple',
     current_age: _pfHouseholdFormNumber('pfHrCurrentAge', 0, true),
     retirement_age: _pfHouseholdFormNumber('pfHrRetirementAge', 65),
@@ -536,7 +614,7 @@ function pfHouseholdApplyRetirementReference() {
   if (!amount || !input) return;
   input.value = _pfHouseholdFormatInteger(amount);
   pfHouseholdRetirementChanged();
-  if (typeof showToast === 'function') showToast(`최신 적정 노후생활비 ${_pfHouseholdMoney(amount)}을 적용했습니다.`, 'success');
+  if (typeof showToast === 'function') showToast(`조사 기준 적정 노후생활비 ${_pfHouseholdMoney(amount)}을 적용했습니다.`, 'success');
 }
 
 function pfHouseholdCalculateRetirement(summary, profile = PfHousehold.retirement) {
@@ -585,6 +663,10 @@ function _pfHouseholdRetirementTone(coverage) {
 function _pfHouseholdRenderRetirement(summary) {
   const root = document.getElementById('pfHouseholdRetirementResult');
   if (!root) return;
+  if (PfHousehold.portfolioValue == null && PfHousehold.retirement?.include_portfolio !== false) {
+    root.textContent = '투자계좌 평가액을 확인한 뒤 준비율을 계산합니다.';
+    return;
+  }
   const result = pfHouseholdCalculateRetirement(summary);
   if (!result) {
     root.innerHTML = `<div class="pf-hh-retirement-empty"><span>01</span><h4>현재 나이를 입력해 주세요</h4><p>노후재원으로 표시한 자산과 은퇴까지의 저축 기간을 반영해 준비율을 계산합니다.</p><div><strong>현재 노후재원</strong><b>${_pfHouseholdMoney(summary.retirementCapital)}</b></div></div>`;
@@ -631,7 +713,7 @@ function _pfHouseholdApplyPayload(data) {
   PfHousehold.distribution = data.distribution || null;
   PfHousehold.retirementReference = data.retirement_reference || null;
   PfHousehold.updatedAt = data.updated_at || null;
-  PfHousehold.portfolioValue = _pfHouseholdPortfolioValue();
+  PfHousehold.today = data.today || PfHousehold.today;
   PfHousehold.loaded = true;
   PfHousehold.dirty = false;
 
@@ -645,37 +727,104 @@ function _pfHouseholdApplyPayload(data) {
 }
 
 async function pfLoadHouseholdAssets({ force = false } = {}) {
-  if (PfHousehold.loading || (PfHousehold.loaded && !force)) {
-    if (PfHousehold.loaded) pfHouseholdPortfolioValueChanged();
-    return;
-  }
+  const h = PfHousehold;
+  if (h.loading || h.saving) return;
   const state = document.getElementById('pfHouseholdLoadState');
   const content = document.getElementById('pfHouseholdContent');
-  PfHousehold.loading = true;
-  if (state) {
+  const generation = ++h.generation;
+  h.loading = true;
+  clearTimeout(h.refreshTimer);
+  const reload = !h.loaded || (force && !h.dirty);
+  if (reload) {
     state.style.display = 'block';
     state.dataset.state = 'loading';
-    state.textContent = '가계 자산 정보를 불러오는 중입니다.';
+    state.textContent = '자산 정보를 불러오는 중입니다.';
+    content.style.display = 'none';
   }
-  if (content) content.style.display = 'none';
   try {
-    const data = await apiFetchJson('/api/household-assets', { errorMessage: '가계 자산 정보를 불러오지 못했습니다.' });
-    _pfHouseholdApplyPayload(data);
-    if (state) state.style.display = 'none';
-    if (content) content.style.display = 'block';
-    const status = document.getElementById('pfHouseholdSaveStatus');
-    if (status) status.textContent = data.updated_at ? '저장된 정보를 불러왔습니다.' : '새 자산계획';
-  } catch (error) {
-    if (state) {
-      state.dataset.state = 'error';
-      state.textContent = error?.status === 401
-        ? '로그인 후 가계 자산 통합관리를 사용할 수 있습니다.'
-        : '가계 자산 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    if (reload) {
+      const data = await apiFetchJson('/api/household-assets');
+      if (generation !== h.generation) return;
+      h.live = null;
+      h.portfolioValue = null;
+      _pfHouseholdApplyPayload(data);
+      hhNode('pfHouseholdSaveBtn').disabled = true;
+      state.style.display = 'none';
+      content.style.display = 'block';
+      document.getElementById('pfHouseholdSaveStatus').textContent = '';
     }
-    if (typeof reportApiError === 'function') reportApiError(error, '가계 자산', { silent: true });
+    pfHhLoadLedger();
+    await pfHhLoadValue();
+  } catch (error) {
+    if (generation !== h.generation) return;
+    h.loaded = false;
+    state.dataset.state = 'error';
+    state.style.display = 'block';
+    state.textContent = error?.status === 401 ? '로그인 후 자산관리를 사용할 수 있습니다.' : '자산 정보를 불러오지 못했습니다. 새로고침으로 다시 시도하세요.';
   } finally {
-    PfHousehold.loading = false;
+    if (generation === h.generation) h.loading = false;
   }
+}
+
+async function pfHhLoadValue() {
+  const h = PfHousehold;
+  const seq = ++h.valueSeq;
+  try {
+    const live = await apiFetchJson('/api/household-assets/portfolio');
+    if (seq !== h.valueSeq) return;
+    h.live = live;
+    h.portfolioValue = live.value;
+  } catch {
+    if (seq !== h.valueSeq) return;
+    h.live = { error: true };
+    h.portfolioValue = null;
+  }
+  const total = document.getElementById('hhPortfolioAmount');
+  if (total) total.textContent = _pfHouseholdMoney(h.portfolioValue);
+  _pfHouseholdRenderInsights();
+  pfHhScheduleRefresh();
+}
+
+// Only refresh the independent valuation while this screen is visible. Never replace a draft.
+function pfHhScheduleRefresh() {
+  const h = PfHousehold;
+  clearTimeout(h.refreshTimer);
+  if (!h.loaded || !document.getElementById('pfHouseholdTab')?.getClientRects().length) return;
+  h.refreshTimer = setTimeout(() => {
+    if (document.hidden || h.saving || h.loading) return pfHhScheduleRefresh();
+    if (!document.getElementById('pfHouseholdTab')?.getClientRects().length) return;
+    if (h.view === 'monthly') return pfHhScheduleRefresh();
+    pfHhLoadValue();
+  }, 60000);
+}
+
+function pfHhRefresh() {
+  if (PfHousehold.saving || PfHousehold.loading) return;
+  if (PfHousehold.dirty && !window.confirm('저장하지 않은 변경을 취소하고 다시 불러올까요?')) return;
+  PfHousehold.dirty = false;
+  pfLoadHouseholdAssets({ force: true });
+}
+
+function pfHhReset() {
+  const h = PfHousehold;
+  clearTimeout(h.refreshTimer);
+  h.generation++;
+  h.valueSeq++;
+  h.ledgerSeq++;
+  h.monthSeq++;
+  Object.assign(h, { items: [], live: null, portfolioValue: null, retirement: null, updatedAt: null,
+    loaded: false, loading: false, dirty: false, saving: false, days: [], month: '', wealthView: null });
+  document.getElementById('pfHouseholdContent').style.display = 'none';
+  document.getElementById('pfHouseholdRetirementForm').reset();
+  for (const id of ['pfHouseholdAssets', 'pfHouseholdSummary', 'hhBrief', 'hhHistory', 'hhMonthly',
+    'hhRegisterTotals', 'hhBasis', 'hhQuality', 'pfHouseholdMix', 'hhNationalMix', 'pfHouseholdSaveStatus',
+    'pfHouseholdWealthChart', 'pfHouseholdRetirementResult', 'pfHouseholdRankBadge', 'pfHouseholdThresholds']) {
+    document.getElementById(id)?.replaceChildren();
+  }
+  document.getElementById('pfHouseholdContent').inert = false;
+  document.getElementById('pfHouseholdSaveBtn').disabled = true;
+  document.getElementById('pfHouseholdSaveBtn').textContent = '전체 저장';
+  pfHhShow('overview');
 }
 
 async function pfSaveHouseholdAssets() {
@@ -683,30 +832,43 @@ async function pfSaveHouseholdAssets() {
   pfHouseholdRetirementChanged({ markDirty: false });
   const invalid = PfHousehold.items.find(item => !String(item.name || '').trim());
   if (invalid) {
+    invalid._expanded = true;
+    pfHhShow('assets');
+    _pfHouseholdRenderAssets();
+    document.querySelectorAll('#pfHouseholdAssets input[aria-label="자산 이름"]')[PfHousehold.items.indexOf(invalid)]?.focus();
     if (typeof showToast === 'function') showToast('모든 자산의 이름을 입력해 주세요.', 'warning');
     return;
   }
   const button = document.getElementById('pfHouseholdSaveBtn');
   const status = document.getElementById('pfHouseholdSaveStatus');
+  const generation = PfHousehold.generation;
+  const content = document.getElementById('pfHouseholdContent');
+  content.inert = true;
   PfHousehold.saving = true;
   if (button) { button.disabled = true; button.textContent = '저장 중…'; }
-  if (status) status.textContent = '안전하게 저장하는 중';
+  if (status) status.textContent = '저장 중';
   try {
     const data = await apiFetchJson('/api/household-assets', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: PfHousehold.items, retirement: PfHousehold.retirement }),
+      body: JSON.stringify({ items: PfHousehold.items, retirement: PfHousehold.retirement, updated_at: PfHousehold.updatedAt }),
       errorMessage: '가계 자산 저장에 실패했습니다.',
     });
+    if (generation !== PfHousehold.generation) return;
     _pfHouseholdApplyPayload(data);
+    pfHhLoadLedger();
     if (status) status.textContent = '방금 저장됨';
     if (typeof showToast === 'function') showToast('가계 자산과 노후계획을 저장했습니다.', 'success');
   } catch (error) {
+    if (generation !== PfHousehold.generation) return;
     if (status) status.textContent = '저장 실패';
     if (typeof reportApiError === 'function') reportApiError(error, '가계 자산 저장');
   } finally {
-    PfHousehold.saving = false;
-    if (button) { button.disabled = false; button.textContent = '전체 저장'; }
+    if (generation === PfHousehold.generation) {
+      content.inert = false;
+      PfHousehold.saving = false;
+      if (button) { button.disabled = !PfHousehold.dirty; button.textContent = '전체 저장'; }
+    }
   }
 }
 

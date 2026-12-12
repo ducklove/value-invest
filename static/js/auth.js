@@ -393,6 +393,17 @@ function renderGoogleButton() {
   });
 }
 
+function setProfileAvatar(avatar, picture) {
+  const fallback = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#e3e9fb"/><g fill="#4962ad"><circle cx="16" cy="12" r="5"/><path d="M6 28a10 10 0 0 1 20 0Z"/></g></svg>'
+  );
+  avatar.onerror = () => {
+    avatar.onerror = null;
+    avatar.src = fallback;
+  };
+  avatar.src = picture || fallback;
+}
+
 function updateMobileAuthChrome() {
   const mobileAuth = document.getElementById('mobileAuthStatus');
   const mobileLogin = document.getElementById('mobileLoginBtn');
@@ -401,7 +412,7 @@ function updateMobileAuthChrome() {
   if (currentUser && compact) {
     document.body.classList.add('mobile-auth');
     mobileAuth.style.display = 'flex';
-    document.getElementById('mobileAuthAvatar').src = currentUser.picture || '';
+    setProfileAvatar(document.getElementById('mobileAuthAvatar'), currentUser.picture);
     document.getElementById('mobileAuthName').textContent = currentUser.name || currentUser.email;
     if (mobileLogin) mobileLogin.style.display = 'none';
   } else {
@@ -438,7 +449,7 @@ function renderAuthState() {
     statusDetail.textContent = '최근 검색, 관심종목, 개인 메모가 내 계정 기준으로 저장됩니다. 사용자를 누르면 프로필을 열 수 있습니다.';
     authUser.style.display = 'grid';
     loginLink.style.display = 'none';
-    avatar.src = currentUser.picture || 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    setProfileAvatar(avatar, currentUser.picture);
     name.textContent = currentUser.name || currentUser.email;
     email.textContent = currentUser.email || '';
   } else if (authConfig?.enabled) {

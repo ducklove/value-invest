@@ -132,5 +132,6 @@ class HouseholdAssetsRouteTests(unittest.TestCase):
         cls.client = TestClient(create_app())
 
     def test_endpoint_requires_login(self):
-        self.assertEqual(self.client.get("/api/household-assets").status_code, 401)
+        for suffix in ("", "/history", "/monthly?month=2026-01", "/portfolio"):
+            self.assertEqual(self.client.get("/api/household-assets" + suffix).status_code, 401)
         self.assertEqual(self.client.put("/api/household-assets", json={"items": []}).status_code, 401)

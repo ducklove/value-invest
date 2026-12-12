@@ -32,6 +32,7 @@ from routes import (
     auth,
     broker_accounts,
     dividend_receipts,
+    household_assets,
     investment_insights,
     notifications,
     portfolio,
@@ -130,6 +131,7 @@ app = FastAPI(lifespan=lifespan)
 register_exception_handlers(app)
 app.add_middleware(MutationOriginMiddleware, allowed_origins=["http://127.0.0.1:18765"])
 app.include_router(auth.router)
+app.include_router(household_assets.router)
 app.include_router(accounts.router)
 app.include_router(broker_accounts.router)
 app.include_router(investment_insights.router)

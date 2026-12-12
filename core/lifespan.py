@@ -54,7 +54,7 @@ async def app_lifespan(app: FastAPI, settings: AppSettings, runtime: RuntimeStat
     from core import observability
     from repositories import bootstrap, corp_codes
     from repositories import users as users_repo
-    from services import screener_history
+    from services import household_history, screener_history
     from services.ai import config as ai_config
     from services.dart import client as dart_client
     from services.market.sources import close_price as close_price_client
@@ -105,6 +105,11 @@ async def app_lifespan(app: FastAPI, settings: AppSettings, runtime: RuntimeStat
         stack.callback(sd_notify, "STOPPING=1")
         watchdog_task = asyncio.create_task(watchdog_loop(runtime), name="watchdog")
         tasks.append((watchdog_task, None))
+
+        household_stop = asyncio.Event()
+        tasks.append((asyncio.create_task(
+            household_history.run_daily(household_stop), name="household-daily",
+        ), household_stop))
 
         insight_warmup_task = None
         if os.environ.get("PORTFOLIO_INSIGHT_STARTUP_WARMUP", "0") == "1":

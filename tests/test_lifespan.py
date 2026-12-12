@@ -83,7 +83,8 @@ async def test_real_app_starts_database_and_joins_all_background_tasks(lifecycle
             assert (await client.get("/healthz")).status_code == 200
             assert (await client.get("/readyz")).json()["database"] == "ok"
         assert "READY=1" in calls
-        assert len(app.state.background_tasks) == 18
+        assert len(app.state.background_tasks) == 19
+        assert any(task.get_name() == "household-daily" and not task.done() for task, _ in app.state.background_tasks)
         assert any(task.get_name() == "telegram-bot" and not task.done() for task, _ in app.state.background_tasks)
         assert any(task.get_name() == "nh-realized-pnl" and not task.done() for task, _ in app.state.background_tasks)
         assert any(task.get_name() == "nh-algo-orders" and not task.done() for task, _ in app.state.background_tasks)

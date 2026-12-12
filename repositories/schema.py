@@ -1180,7 +1180,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_algo_switches_client ON algo_switches(goog
     WHERE client_order_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS household_assets (
-    asset_id TEXT PRIMARY KEY,
+    asset_id TEXT NOT NULL,
     google_sub TEXT NOT NULL,
     category TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -1188,8 +1188,10 @@ CREATE TABLE IF NOT EXISTS household_assets (
     amount INTEGER NOT NULL DEFAULT 0,
     retirement_eligible INTEGER NOT NULL DEFAULT 0,
     sort_order INTEGER NOT NULL DEFAULT 0,
+    valuation_date TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    PRIMARY KEY (google_sub, asset_id),
     FOREIGN KEY (google_sub) REFERENCES users(google_sub) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_household_assets_user
@@ -1207,7 +1209,17 @@ CREATE TABLE IF NOT EXISTS household_retirement_profiles (
     monthly_contribution INTEGER NOT NULL DEFAULT 0,
     annual_return_pct REAL NOT NULL DEFAULT 4.0,
     inflation_pct REAL NOT NULL DEFAULT 2.0,
+    include_portfolio INTEGER NOT NULL DEFAULT 1,
     updated_at TEXT NOT NULL,
+    FOREIGN KEY (google_sub) REFERENCES users(google_sub) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS household_daily_snapshots (
+    google_sub TEXT NOT NULL,
+    date TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (google_sub, date),
     FOREIGN KEY (google_sub) REFERENCES users(google_sub) ON DELETE CASCADE
 );
 
@@ -1497,6 +1509,9 @@ CORE_COLUMN_MIGRATIONS: tuple[ColumnSpec, ...] = (
     # 보유종목 표의 자유 메모 (기본 숨김 컬럼). 종목별 투자일지
     # (investment_journal) 와 달리 한 줄짜리 표시용 메모다.
     ("user_portfolio", "memo", "TEXT"),
+    # 가계 자산 평가일(YYYY-MM-DD, nullable)과 노후계획 포트폴리오 합산 여부.
+    ("household_assets", "valuation_date", "TEXT"),
+    ("household_retirement_profiles", "include_portfolio", "INTEGER NOT NULL DEFAULT 1"),
 )
 
 
@@ -1540,9 +1555,71 @@ async def ensure_columns(db: aiosqlite.Connection, columns: tuple[ColumnSpec, ..
         await ensure_column(db, table, column, definition)
 
 
+async def _migrate_household_assets_pk(db: aiosqlite.Connection) -> bool:
+    """Upgrade legacy household_assets(asset_id PK) to composite PK(google_sub, asset_id)."""
+    cursor = await db.execute("PRAGMA table_info(household_assets)")
+    cols = await cursor.fetchall()
+    if not cols:
+        return False
+    pk_cols = [row[1] for row in sorted((r for r in cols if r[5] > 0), key=lambda r: r[5])]
+    if pk_cols == ["google_sub", "asset_id"]:
+        return False
+    if pk_cols != ["asset_id"]:
+        raise ValueError("Unexpected household_assets primary key")
+    await db.execute("SAVEPOINT household_assets_migration")
+    try:
+        await _copy_legacy_household_assets(db)
+    except BaseException:
+        await db.execute("ROLLBACK TO household_assets_migration")
+        raise
+    finally:
+        await db.execute("RELEASE household_assets_migration")
+    return True
+
+
+async def _copy_legacy_household_assets(db: aiosqlite.Connection) -> None:
+    # valuation_date has already been added by ensure_columns.
+    await db.execute(
+        """
+        CREATE TABLE household_assets__v2 (
+            asset_id TEXT NOT NULL,
+            google_sub TEXT NOT NULL,
+            category TEXT NOT NULL,
+            name TEXT NOT NULL,
+            owner TEXT NOT NULL DEFAULT 'household',
+            amount INTEGER NOT NULL DEFAULT 0,
+            retirement_eligible INTEGER NOT NULL DEFAULT 0,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            valuation_date TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (google_sub, asset_id),
+            FOREIGN KEY (google_sub) REFERENCES users(google_sub) ON DELETE CASCADE
+        )
+        """
+    )
+    await db.execute(
+        """
+        INSERT INTO household_assets__v2
+            (asset_id, google_sub, category, name, owner, amount,
+             retirement_eligible, sort_order, valuation_date, created_at, updated_at)
+        SELECT asset_id, google_sub, category, name, owner, amount,
+               retirement_eligible, sort_order, valuation_date, created_at, updated_at
+        FROM household_assets
+        """
+    )
+    await db.execute("DROP TABLE household_assets")
+    await db.execute("ALTER TABLE household_assets__v2 RENAME TO household_assets")
+    await db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_household_assets_user "
+        "ON household_assets(google_sub, sort_order)"
+    )
+
+
 async def apply_core_column_migrations(db: aiosqlite.Connection) -> None:
-    """Apply init_db's legacy ADD COLUMN migrations."""
+    """Apply init_db's legacy ADD COLUMN and table-key migrations."""
     await ensure_columns(db, CORE_COLUMN_MIGRATIONS)
+    await _migrate_household_assets_pk(db)
 
 
 async def backfill_legacy_cache_values(db: aiosqlite.Connection) -> None:

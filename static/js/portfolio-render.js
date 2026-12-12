@@ -206,7 +206,6 @@ function renderPortfolio(options = {}) {
     }
     summary.innerHTML = '';
     if (typeof pfCloseSummaryContributors === 'function') pfCloseSummaryContributors();
-    if (typeof pfHouseholdPortfolioValueChanged === 'function') pfHouseholdPortfolioValueChanged(0);
     return;
   }
 
@@ -616,9 +615,6 @@ function renderPortfolio(options = {}) {
     </button>`);
   if (typeof pfUpdateSummaryContributors === 'function') pfUpdateSummaryContributors(rows, latestSnap, _l, contributorFocus, allRows);
   _renderSummarySparklines(_l ? _liveNavValueKrw : null, { currentReturnNav: _l ? curNav : null, latestSnap });
-  if (typeof pfHouseholdPortfolioValueChanged === 'function') {
-    pfHouseholdPortfolioValueChanged(grandTotalMarketValue);
-  }
   const dailyPnlHtml = () => `<span class="pf-return ${returnClass(dailyPnlComplete ? totalDailyPnl : null)}">${dailyPnlComplete ? pfFmtSignedPortfolioValue(totalDailyPnl) : '-'}</span>`;
   if (summaryOnly) {
     const dailyCell = tfoot?.querySelector('.pf-col-daypnl');

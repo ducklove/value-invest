@@ -169,3 +169,64 @@ test('portfolio tab switch exposes household view and lazy-loads it', () => {
   assert.ok(w.document.getElementById('portfolioView').classList.contains('pf-household-active'));
   assert.equal(w.document.querySelector('[data-tab="household"]').getAttribute('aria-selected'), 'true');
 });
+
+function ledgerWindow() {
+  const w = householdWindow();
+  w.document.body.innerHTML = indexSrc.slice(indexSrc.indexOf('<div id="pfHouseholdTab"'), indexSrc.indexOf('<!-- /pfHouseholdTab -->'));
+  appendScript(w, readFileSync(join(root, 'static', 'js', 'portfolio-household-ledger.js'), 'utf8'));
+  w._pfHouseholdApplyPayload({
+    today: '2026-03-22', items: [{ category: 'cash', name: '가족예금', amount: 100_000 }],
+    retirement: { current_age: 45 }, categories: { cash: { label: '예금' } }, owners: {}, distribution,
+  });
+  return w;
+}
+
+test('unknown investment price suppresses totals and a late quote cannot restore a previous user', async () => {
+  const w = ledgerWindow();
+  const get = id => w.document.getElementById(id);
+  w.apiFetchJson = async () => ({ value: null, subtotal: 333, status: 'partial', missing: ['AAPL'] });
+  await w.pfHhLoadValue();
+  assert.match(get('hhBasis').textContent, /AAPL/);
+  assert.equal(get('pfHouseholdSummary').querySelector('strong').textContent, '—');
+  assert.equal(get('pfHouseholdRankBadge').textContent, '—');
+  assert.match(get('pfHouseholdRetirementResult').textContent, /확인한 뒤/);
+  let finish;
+  w.apiFetchJson = () => new Promise(resolve => { finish = resolve; });
+  const pending = w.pfHhLoadValue();
+  w.pfHhReset();
+  finish({ value: 345678, status: 'ok' });
+  await pending;
+  assert.equal(get('pfHouseholdSummary').textContent, '');
+  assert.doesNotMatch(get('pfHouseholdContent').textContent, /가족예금/);
+  w.close();
+});
+
+test('overview starts at first usable day when calendar month end is missing, and leaves gaps', async () => {
+  const w = ledgerWindow();
+  w.apiFetchJson = async () => ({ today: '2026-03-22', days: [
+    { date: '2026-02-27', net_worth: 2, status: 'ok' },
+    { date: '2026-02-28', net_worth: null, status: 'partial' },
+    { date: '2026-03-02', net_worth: 1000, status: 'ok' },
+    { date: '2026-03-03', net_worth: 1025, status: 'ok' },
+  ] });
+  await w.pfHhLoadLedger();
+  assert.equal(w.document.querySelector('#hhBrief strong').textContent, '+25원');
+  assert.equal(w.document.querySelectorAll('#hhHistory path[stroke="currentColor"]').length, 2);
+  assert.match(w.document.getElementById('hhCursor').textContent, /2026-03-03/);
+  w.close();
+});
+
+test('changing months discards a late response without resetting pending edits', async () => {
+  const w = ledgerWindow();
+  w.pfHouseholdUpdateItem(0, 'name', '비상금');
+  let finish;
+  w.apiFetchJson = () => new Promise(resolve => { finish = resolve; });
+  const pending = w.pfHhMonth('2026-02');
+  w.apiFetchJson = async () => ({ report: { available: false, notes: ['최근 요청'] }, days: [] });
+  await w.pfHhMonth('2026-03');
+  finish({ report: { available: false, notes: ['취소된 요청'] }, days: [] });
+  await pending;
+  assert.match(w.document.getElementById('hhMonthly').textContent, /최근 요청/);
+  assert.equal(w.document.getElementById('pfHouseholdSaveBtn').disabled, false);
+  w.close();
+});

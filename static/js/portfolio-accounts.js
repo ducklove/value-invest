@@ -80,6 +80,7 @@ async function pfSelectAccount(id) {
 }
 
 function pfResetAccounts() {
+  if (typeof pfHhReset === 'function') pfHhReset();
   if (typeof pfResetCashReviews === 'function') pfResetCashReviews();
   if (typeof pfResetActivity === 'function') pfResetActivity();
   if (typeof pfResetExposurePanel === 'function') pfResetExposurePanel();
