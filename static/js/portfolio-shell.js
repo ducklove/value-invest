@@ -239,7 +239,9 @@ function pfInitPhoneControls() {
       if (board && !board.hidden) board.scrollIntoView({block:'start'});
     }
     if (event.target.closest('.pf-tab.active') && _pfIsSimpleModeViewport() && window.scrollY) {
-      window.scrollTo(0, 0);
+      // 목록 끝에서 탭을 눌러도 관성 스크롤이 뒤늦게 이어질 수 있다.
+      // 첫 진입과 똑같이 다음 터치·휠·키 입력이 오면 즉시 보정을 멈춘다.
+      holdPageScrollTop();
     }
     if (!event.target.closest('#pfPhoneTools .pf-currency-toggle')) pfPhoneToolsOpen(false);
   });

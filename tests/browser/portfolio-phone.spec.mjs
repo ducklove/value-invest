@@ -66,6 +66,14 @@ test('세로 보기에서 터치로 페이지 스크롤 · 실시간 갱신 · �
   expect(await page.locator('#pfTableWrap').evaluate(el => el.scrollTop)).toBe(0);
   await page.locator('[data-tab=holdings]').tap();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  // The last inertial offset can arrive after the tab was tapped.
+  await page.evaluate(() => window.scrollTo(0,22));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  // A new gesture must immediately take control again.
+  await swipeUp(page);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(260);
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(260);
 });
 
 test('모바일 검색 닫기 · 도구 · 가로 표 머리행과 종목명 고정 · 보기 전환', async ({ page }) => {
