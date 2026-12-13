@@ -115,11 +115,7 @@ function _pfApplySimpleMode(enabled, { persist = false } = {}) {
   const active = compactViewport && !!enabled;
   PfStore.prefs.simpleMode = active;
   document.body.classList.toggle('pf-mobile-simple', active);
-  // 간편 모드에서는 무거운 심층 분석만 보유종목으로 되돌린다. 가계 자산
-  // 통합관리는 모바일 레이아웃을 따로 제공하므로 회전/리사이즈 때 유지한다.
-  if (active && typeof pfSwitchTab === 'function' && typeof pfActiveTab !== 'undefined' && pfActiveTab === 'performance') {
-    pfSwitchTab('holdings');
-  }
+  pfSyncPhoneControls(compactViewport);
   if (persist) _pfSaveSimpleModePreference(active);
 
   const toggle = document.getElementById('pfSimpleToggle');
@@ -130,73 +126,169 @@ function _pfApplySimpleMode(enabled, { persist = false } = {}) {
     toggle.textContent = active ? '일반' : '간편';
     toggle.title = active ? '일반 보기' : '모바일 간편 보기';
   }
-  pfScheduleSimpleTableHeightSync();
+  pfScheduleTableHeader();
 }
 
-// 간편 모드 표 박스는 화면 하단(고정 탭바 바로 위)까지만 차야 한다. 남으면 표 아래에
-// 빈 띠가 생기고, 넘치면 마지막 행이 탭바에 가리는 동시에 페이지 자체에 몇십 px 짜리
-// 스크롤이 생겨 맨 위 요약 카드(집계 숫자)가 밀려 올라간다.
-// CSS 상수(calc(100dvh - 182px))만으로는 위/아래 크롬 높이 변화 — 터치영역 44px 확보로
-// 커진 pf-tab-bar, iOS safe-area 만큼 두꺼워지는 하단 탭바 — 를 따라가지 못해 실제로
-// 60px 가까이 어긋났다. 그래서 실측값을 CSS 변수로 넣고 상수는 폴백으로만 둔다.
-// 하한은 실측값이 그대로 쓰일 만큼 낮게 둔다 — 하한이 실측값보다 크면 그만큼 표가
-// 하단 탭바에 다시 가린다. 가로로 눕힌 폰(높이 ≤520px)은 CSS 가 이 상한을 풀고
-// 페이지째 스크롤하므로(mobile-overrides.css) 여기서 잰 값을 쓰지 않는다.
-const PF_SIMPLE_TABLE_MIN_PX = 120;
-const PF_SIMPLE_TABLE_GAP_PX = 4;     // 하단 탭바와 맞닿지 않을 만큼의 여백
-let _pfSimpleTableSyncFrame = 0;
-
-function _pfVisibleRect(el) {
-  if (!el) return null;
-  const rect = el.getBoundingClientRect();
-  // display:none 인 요소는 0×0 — 숨은 탭/데스크톱 폭에서의 오측정을 여기서 걸러낸다.
-  return (rect.width > 0 || rect.height > 0) ? rect : null;
-}
-
-function pfSyncSimpleTableHeight() {
-  const wrap = document.querySelector('#pfHoldingsTab .pf-table-wrap');
-  if (!wrap) return;
-  const rect = PfStore.prefs.simpleMode ? _pfVisibleRect(wrap) : null;
-  if (!rect) {
-    wrap.style.removeProperty('--pf-simple-table-max');
+// Phone holdings use the document as their only vertical scroller. A normal
+// (wide) table can still pan sideways. In that case overflow-x creates a
+// containing block for sticky cells, so pin its real, sortable thead by offset.
+let _pfHeadFrame = 0;
+function pfSyncTableHeader() {
+  const wrap = document.getElementById('pfTableWrap');
+  const head = document.querySelector('#pfTable thead');
+  if (!wrap || !head) return;
+  const wide = _pfIsSimpleModeViewport() && wrap.clientWidth > 0 &&
+    wrap.scrollWidth > wrap.clientWidth + 1;
+  wrap.classList.toggle('pf-pan-x', wide);
+  if (!wide) {
+    head.style.removeProperty('transform');
     return;
   }
-  const tabbar = _pfVisibleRect(document.querySelector('.mobile-tabbar'));
-  const top = rect.top + (window.scrollY || window.pageYOffset || 0);
-  const available = Math.round(window.innerHeight - top - (tabbar ? tabbar.height : 0) - PF_SIMPLE_TABLE_GAP_PX);
-  wrap.style.setProperty('--pf-simple-table-max', `${Math.max(PF_SIMPLE_TABLE_MIN_PX, available)}px`);
+  const rect = wrap.getBoundingClientRect();
+  const tabs = document.querySelector('#portfolioView .pf-tab-bar');
+  const inset = tabs && getComputedStyle(tabs).position === 'sticky' ? tabs.offsetHeight : 0;
+  const offset = Math.max(0, Math.min(inset - rect.top, rect.height - head.offsetHeight));
+  head.style.transform = offset ? 'translateY(' + offset + 'px)' : '';
 }
 
-// 호출부는 DOM 을 막 바꾼 직후일 수 있어 레이아웃이 잡힌 다음에 한 번만 실측한다
-// (같은 프레임의 여러 호출은 하나로 합쳐진다). 숨은 탭에서는 rAF 가 돌지 않으므로
-// 타이머로 대신한다 — 그때는 rect 가 0 이라 CSS 폴백으로 돌아갔다가, 화면에 다시
-// 나타날 때(visibilitychange) 재실측된다.
-function pfScheduleSimpleTableHeightSync() {
-  if (_pfSimpleTableSyncFrame) return;
-  _pfSimpleTableSyncFrame = 1;
-  const run = () => {
-    _pfSimpleTableSyncFrame = 0;
-    pfSyncSimpleTableHeight();
-  };
-  if (typeof requestAnimationFrame === 'function' && !document.hidden) {
-    requestAnimationFrame(run);
-  } else {
-    setTimeout(run, 0);
+function pfScheduleTableHeader() {
+  if (_pfHeadFrame || typeof requestAnimationFrame !== 'function') return;
+  _pfHeadFrame = requestAnimationFrame(() => {
+    _pfHeadFrame = 0;
+    pfSyncTableHeader();
+  });
+}
+
+function pfPhoneToolsOpen(open) {
+  const button = document.getElementById('pfToolsToggle');
+  if (!button) return;
+  const expanded = button.getAttribute('aria-expanded') === 'true';
+  const show = open ?? !expanded;
+  if (show === expanded) return;
+  button.setAttribute('aria-expanded', String(show));
+  if (show) {
+    const tools = document.getElementById('pfPhoneTools');
+    const bottom = document.querySelector('.mobile-tabbar')?.getBoundingClientRect().top || window.innerHeight;
+    if (tools.getBoundingClientRect().bottom > bottom - 6) {
+      button.closest('.pf-tab-bar').scrollIntoView({block:'start'});
+    }
+  }
+}
+
+function pfPhoneSearch(open) {
+  const tab = document.getElementById('pfHoldingsTab');
+  const input = document.getElementById('pfSearchInput');
+  const button = document.getElementById('pfFindToggle');
+  if (!tab || !button || !input) return;
+  const show = open ?? !tab.classList.contains('pf-find-open');
+  if (tab.classList.contains('pf-options-open')) pfSetPhoneOptions(false);
+  button.setAttribute('aria-expanded', String(show));
+  tab.classList.toggle('pf-find-open', show);
+  if (show) {
+    const bar = document.getElementById('pfSearchBar');
+    if (bar.getBoundingClientRect().top < 44) bar.scrollIntoView({block:'start'});
+    input.focus({ preventScroll:true });
+  } else if (input.value) {
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles:true }));
+  }
+  pfScheduleTableHeader();
+}
+
+// 등록과 열 설정은 일반 표에서만 지원한다. 패널을 닫으면 원래 보기로 돌아간다.
+function pfSetPhoneOptions(show) {
+  const tab = document.getElementById('pfHoldingsTab');
+  const button = document.getElementById('pfOptionsToggle');
+  tab.classList.toggle('pf-options-open', show);
+  button.setAttribute('aria-expanded', String(show));
+  button.textContent = show ? '종목 등록·필터·열 설정 닫기' : '종목 등록·필터·열 설정';
+  pfSyncSimpleModeForViewport();
+}
+
+function pfPhoneOptions() {
+  const tab = document.getElementById('pfHoldingsTab');
+  const show = !tab.classList.contains('pf-options-open');
+  pfSetPhoneOptions(show);
+  if (show) tab.scrollIntoView({block:'start'});
+}
+
+function pfSyncPhoneControls(mobile) {
+  const quick = document.getElementById('pfQuickActions');
+  const target = document.querySelector(mobile ? '#portfolioView .pf-account-toolbar' : '#portfolioView .pf-tab-bar');
+  if (!quick || !target) return;
+  // Move the existing buttons, keeping the same handlers and account context.
+  if (quick.parentElement !== target) {
+    target.insertBefore(quick, document.getElementById(mobile ? 'pfRolloverOpen' : 'pfFindToggle'));
+    pfPhoneToolsOpen(false);
+  }
+  const tab = document.getElementById('pfHoldingsTab');
+
+  if (mobile && document.getElementById('pfSearchInput')?.value) {
+    tab.classList.add('pf-find-open');
+    document.getElementById('pfFindToggle').setAttribute('aria-expanded','true');
+  }
+}
+
+function pfInitPhoneControls() {
+  const tools = document.getElementById('pfPhoneTools');
+  if (!tools) return;
+  document.addEventListener('click', event => {
+    if (event.target.closest('#pfToolsToggle')) return;
+    if (event.target.closest('#pfActionBoardToggle') && _pfIsSimpleModeViewport()) {
+      const board = document.getElementById('pfActionBoard');
+      if (board && !board.hidden) board.scrollIntoView({block:'start'});
+    }
+    if (event.target.closest('.pf-tab.active') && _pfIsSimpleModeViewport() && window.scrollY) {
+      window.scrollTo(0, 0);
+    }
+    if (!event.target.closest('#pfPhoneTools .pf-currency-toggle')) pfPhoneToolsOpen(false);
+  });
+  document.addEventListener('keydown', event => {
+    const toggle = document.getElementById('pfToolsToggle');
+    if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+      pfPhoneToolsOpen(false);
+      toggle.focus({preventScroll:true});
+    } else if (event.key === 'Escape' && event.target.id === 'pfSearchInput') {
+      pfPhoneSearch(false);
+    }
+  });
+  document.addEventListener('focusin', event => {
+    if (!event.target.closest('#pfToolsToggle, #pfPhoneTools')) pfPhoneToolsOpen(false);
+  });
+  window.addEventListener('scroll', () => {
+    if (document.getElementById('pfTableWrap')?.classList.contains('pf-pan-x')) pfScheduleTableHeader();
+  }, {passive:true});
+  if (typeof ResizeObserver === 'function') {
+    const resize = new ResizeObserver(pfScheduleTableHeader);
+    for (const id of ['pfTable', 'pfTableWrap', 'pfSummary', 'pfHoldingsTab']) {
+      const el = document.getElementById(id);
+      if (el) resize.observe(el);
+    }
   }
 }
 
 function pfSyncSimpleModeForViewport() {
   const preference = _pfLoadSimpleModePreference();
-  _pfApplySimpleMode(preference === null ? _pfShouldAutoUseSimpleMode() : preference);
+  const optionsOpen = document.getElementById('pfHoldingsTab')?.classList.contains('pf-options-open');
+  _pfApplySimpleMode(!optionsOpen && (preference ?? _pfShouldAutoUseSimpleMode()));
   pfSyncMobileFixedView();
 }
 
 function pfToggleSimpleMode() {
-  _pfApplySimpleMode(!PfStore.prefs.simpleMode, { persist: true });
+  const top = document.querySelector('#portfolioView .pf-tab-bar')?.getBoundingClientRect().bottom || 0;
+  const row = top <= 50 ? document.elementFromPoint?.(30, top + 40)?.closest('#pfBody tr') : null;
+  const previous = row?.getBoundingClientRect().top;
+  const simple = !PfStore.prefs.simpleMode;
+  if (document.getElementById('pfHoldingsTab')?.classList.contains('pf-options-open')) {
+    pfSetPhoneOptions(false);
+  }
+  _pfApplySimpleMode(simple, { persist: true });
+  if (row) window.scrollBy(0, row.getBoundingClientRect().top - previous);
 }
 
 (function initPfSimpleMode() {
   const onReady = () => {
+    pfInitPhoneControls();
     pfSyncSimpleModeForViewport();
     window.addEventListener('resize', pfSyncSimpleModeForViewport);
     window.addEventListener('orientationchange', pfSyncSimpleModeForViewport);
@@ -267,6 +359,7 @@ function _pfApplyColVisibility(vis) {
     .map(c => `.${c.cls} { display: none !important; }`)
     .join('\n');
   _pfColStyleEl.textContent = rules;
+  pfScheduleTableHeader();
   // 메모 컬럼이 보이면 종목명 옆 메모 배지는 중복이라 CSS 로 숨긴다.
   document.body?.classList.toggle('pf-memo-col-visible', !!vis.memo);
 }
@@ -341,6 +434,7 @@ function switchView(view, options = {}) {
     }).catch(error => reportApiError(error, '화면 불러오기'));
   }
   PfStore.activeView = view;
+  document.body.classList.toggle('pf-view-open', view === 'portfolio');
   // 모달을 연 채로 화면을 바꾸는 경로가 여럿 있다(인사이트 모달의 "분석 화면"
   // 버튼, 투자일지 카드의 종목 링크 등). 모달 마크업은 자기 화면 안에 있어
   // 화면과 함께 가려지지만 body 의 스크롤 잠금은 남아 새 화면에서 휠·스크롤바가
@@ -411,7 +505,7 @@ function switchView(view, options = {}) {
     loadInvestingDashboard();
   } else if (view === 'portfolio') {
     // 숨어 있던 동안에는 실측이 불가능(0×0)했으므로 보이게 된 지금 다시 잰다.
-    pfScheduleSimpleTableHeightSync();
+    pfScheduleTableHeader();
     loadPortfolio();
   } else if (view === 'nps') {
     loadNpsView();

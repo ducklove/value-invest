@@ -24,7 +24,9 @@ test('수익 분해·배당 분류·투자 논거 저장과 변경 이력을 실
   await form.locator('[name="memo"]').fill('실제 수령 배당');
   await form.getByRole('button', { name: '분류 기록' }).click();
   await expect(page.locator('#pfIncomeEvents')).toContainText('실제 수령 배당');
-  await expect(page.locator('#pfAttributionContent')).toContainText('-1,000원');
+  // The form records a dividend, which reduces the residual by the same amount.
+  await expect(page.locator('#pfAttributionContent')).toContainText(/기록한 배당\s*\+1,000원/);
+  await expect(page.locator('#pfAttributionContent')).toContainText(/매매·기타 미분류\s*\+449,000원/);
   await page.locator('#pfThesisEditor summary').click();
   const thesis = page.locator('#pfThesisForm');
   await thesis.locator('[name="stock_code"]').fill('005930');

@@ -3658,20 +3658,8 @@ body.pf-heat-mode.pf-mobile-simple .pf-col-changepct { width: 72px; }
 .pf-trade-history p { margin:6px 0; }
 .pf-trade-history small { color:var(--text-secondary); }
 @media(max-width:600px) { .pf-trade-dialog { padding:16px; } .pf-trade-fields input,.pf-trade-fields select { font-size:16px; } }
-/* ≤900px: 탭·기록 버튼이 여러 줄로 쌓이면 폴드 커버(344px)에서만 150px 를 썼다.
-   한 줄로 두고 넘치는 버튼은 가로로 밀어 본다 — 모든 버튼은 스크롤로 닿고 페이지
-   자체는 넘치지 않는다. 오른쪽 끝을 흐리게 해 버튼이 더 있음을 알린다(끝 여백은
-   흐림 영역만큼 둬 마지막 통화 버튼은 흐려지지 않는다). */
-@media(max-width:900px) {
-  .pf-tab-bar:has(.js-pf-trade) {
-    flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none;
-    padding-right:20px;
-    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent);
-    mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent);
-  }
-  .pf-tab-bar:has(.js-pf-trade)::-webkit-scrollbar { display:none; }
-  .pf-tab-bar:has(.js-pf-trade) > * { flex:0 0 auto; }
-}
+.pf-quick-actions, .pf-phone-tools { display: contents; }
+.pf-phone-btn { display: none; }
 .pf-trade-costs { padding:12px; background:var(--bg); border:1px solid var(--border); border-radius:6px; font-size:13px; line-height:1.7; font-variant-numeric:tabular-nums; }
 .pf-cf-table th:nth-child(2), .pf-cf-table td:nth-child(2) { width:100px; }
 .pf-cf-table th:nth-child(8), .pf-cf-table td:nth-child(8) { width:76px; }

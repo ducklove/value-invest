@@ -324,8 +324,8 @@ document.addEventListener('visibilitychange', () => {
     _refreshActivePortfolioTodayState();
     // 백그라운드에서 끊긴 웹소켓이 '연결됨'으로 남지 않도록 실제 생사를 검증한다.
     QuoteManager.verifyConnection();
-    // 숨어 있는 동안에는 요소 크기를 잴 수 없어 간편 모드 표 높이가 CSS 폴백 상태다.
-    if (typeof pfScheduleSimpleTableHeightSync === 'function') pfScheduleSimpleTableHeightSync();
+    // 백그라운드에서 화면 폭이 달라졌을 수 있어 넓은 표의 머리행을 다시 맞춘다.
+    if (typeof pfScheduleTableHeader === 'function') pfScheduleTableHeader();
   }
 });
 

@@ -255,6 +255,12 @@ function pfSort(key) {
     PfStore.sort.asc = false;   // 첫 클릭은 내림차순 (이름 포함 통일)
   }
   renderPortfolio();
+  // 고정 머리행에서 정렬하면 새 순서의 첫 종목으로 이동한다.
+  const wrap = document.getElementById('pfTableWrap');
+  if (wrap && typeof _pfIsSimpleModeViewport === 'function' && _pfIsSimpleModeViewport()
+      && wrap.getBoundingClientRect().top < 0) {
+    wrap.scrollIntoView({block:'start'});
+  }
 }
 
 function pfGetGroup(item) {

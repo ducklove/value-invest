@@ -203,9 +203,7 @@
   }
 }
 
-/* 헤더 높이를 참조하는 포트폴리오 간편모드의 sticky 탭바 오프셋을
-   변수와 동기화 (아래 pf-tab-bar/landscape 규칙에서 사용). */
-body.pf-mobile-simple .pf-tab-bar { top: var(--m-header-h, 42px); }
+
 
 /* ── 접근성: 모션 최소화 (ST-05) ─────────────────────────────────────
    OS 가 "동작 줄이기(prefers-reduced-motion: reduce)" 를 켜면, 전정계 질환

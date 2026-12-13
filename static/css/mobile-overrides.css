@@ -171,116 +171,6 @@ body.pf-mobile-simple .nav-btn {
 body.pf-mobile-simple .mobile-auth-name {
   display: none !important;
 }
-body.pf-mobile-simple .pf-summary {
-  display: grid;
-  /* TOTAL 은 금액(자릿수 많음), 나머지 셋은 %라 짧다 — 균등 분할이면 폴드
-     커버(344px)에서 총액이 "59,8…"로 잘렸다. */
-  grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 8px;
-}
-body.pf-mobile-simple .pf-summary-card {
-  min-width: 0;
-  padding: 7px 8px;
-  border-radius: var(--radius-md);
-  gap: 0;
-}
-body.pf-mobile-simple .pf-summary-text {
-  width: 100%;
-}
-body.pf-mobile-simple .pf-summary-side,
-body.pf-mobile-simple .pf-sparkline,
-body.pf-mobile-simple .pf-summary-date,
-body.pf-mobile-simple .pf-summary-sub {
-  display: none !important;
-}
-body.pf-mobile-simple .pf-summary-label {
-  font-size: 9px;
-  line-height: 1.1;
-  letter-spacing: 0.02em;
-}
-body.pf-mobile-simple .pf-summary-value {
-  margin-top: 2px;
-  font-size: clamp(12px, 3.8vw, 14px);
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* 계좌 줄은 한 줄로 — 안내 문구가 다음 줄로 떨어져 좁은 폰에서 57px 를 쓰던 것을
-   선택 상자 옆 남는 폭에 두 줄까지 접어 넣는다. 빈 상태 칸은 자리를 차지하지 않는다. */
-body.pf-mobile-simple .pf-account-toolbar {
-  flex-wrap: nowrap;
-  gap: 6px;
-  margin: 0 0 8px;
-}
-body.pf-mobile-simple .pf-account-toolbar select {
-  min-width: 0;
-  max-width: 48%;
-}
-body.pf-mobile-simple .pf-account-toolbar button {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-body.pf-mobile-simple .pf-account-toolbar span {
-  flex: 1 1 0;
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 1.3;
-}
-body.pf-mobile-simple .pf-account-toolbar span:empty {
-  display: none;
-}
-@media (max-width: 480px) {
-  body.pf-mobile-simple .pf-account-toolbar label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
-}
-body.pf-mobile-simple .pf-tab-bar {
-  position: sticky;
-  top: 42px;
-  z-index: 50;
-  align-items: center;
-  gap: 4px;
-  margin: 0 0 8px;
-  /* 오른쪽 20px 는 가로 스크롤 끝 흐림 영역(portfolio.css ≤900px 탭바 규칙) 몫. */
-  padding: 4px 20px 4px 0;
-  background: var(--bg);
-}
-body.pf-mobile-simple .pf-tab {
-  padding: 6px 10px;
-  border-radius: 7px;
-  font-size: 12px;
-}
-body.pf-mobile-simple .pf-tab[data-tab="performance"] {
-  display: none !important;
-}
-body.pf-mobile-simple .pf-currency-toggle {
-  margin-left: 0;
-}
-body.pf-mobile-simple .pf-ws-toggle {
-  min-height: 28px;
-  max-width: 84px;
-  padding: 4px 7px;
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-body.pf-mobile-simple .pf-realtime-status { gap: 6px; padding: 8px; margin-bottom: 8px; }
-body.pf-mobile-simple .pf-realtime-label { font-size: 11px; }
-body.pf-mobile-simple .pf-currency-btn {
-  padding: 4px 8px;
-  font-size: 12px;
-}
 body.pf-mobile-simple .pf-filter-bar {
   display: none !important;
 }
@@ -291,17 +181,8 @@ body.pf-mobile-simple .pf-col-toggle-wrap {
   display: none !important;
 }
 body.pf-mobile-simple .pf-table-wrap {
-  /* 테이블 박스는 하단 탭바 바로 위까지만 채워야 한다. 값이 과하면 박스 아래 공백이
-     생기고, 모자라면 마지막 행이 탭바에 가리면서 페이지 자체가 스크롤돼 맨 위 요약
-     카드가 밀려 올라간다. 위쪽 크롬(헤더+요약+탭바) 높이는 터치영역·글꼴·safe-area 로
-     달라져 상수로는 못 맞춘다 — portfolio-shell.js 의 pfSyncSimpleTableHeight 가
-     실측해 --pf-simple-table-max 를 인라인으로 덮어쓰고, 여기 calc 는 그 전/실패 시의
-     폴백 기본값이다. */
-  --pf-simple-table-max: calc(100dvh - 182px);
-  max-height: var(--pf-simple-table-max);
-  overflow: auto;
-  border-radius: var(--radius-md);
-  overscroll-behavior: contain;
+  max-height: none;
+  overflow: clip;
 }
 body.pf-mobile-simple .pf-table {
   min-width: 0;
@@ -337,10 +218,10 @@ body.pf-mobile-simple .pf-col-act {
 /* 간편 모드 컬럼은 화면 폭에 따라 단계적으로 늘린다. 고정 5열이던 때는 폴드
    펼침(690~750px)·아이패드 미니에서 종목명 칸만 450px 넘게 벌어졌고, 폴드
    커버(344px)에서는 종목명이 50px 로 눌려 서너 글자만 보였다.
-   - 380px 미만: 현재가를 빼 종목명 폭 확보 (등락률로 당일 움직임은 보인다)
+   - 350px 미만: 현재가를 빼 종목명 폭 확보 (등락률로 당일 움직임은 보인다)
    - 600px 이상: 매입가·수량·비중, 700px 이상: 배당수익률, 820px 이상: 주당 배당액·배당액
    사용자 컬럼 설정에서 숨긴 열은 여기서 다시 보이지 않는다(숨김 규칙만 둔다). */
-@media (max-width: 379px) {
+@media (max-width: 349px) {
   body.pf-mobile-simple .pf-col-curprice { display: none !important; }
 }
 @media (max-width: 599px) {
@@ -367,7 +248,6 @@ body.pf-mobile-simple .pf-table tbody td.pf-stock-cell {
 }
 body.pf-mobile-simple .pf-col-changepct { width: 56px; }
 body.pf-mobile-simple .pf-col-curprice { width: 64px; }
-body.pf-mobile-simple .pf-table:has(.pf-col-curprice .pf-native-price) th.pf-col-curprice { width: 80px; }
 body.pf-mobile-simple .pf-col-curprice .pf-native-price { white-space: normal; }
 body.pf-mobile-simple .pf-col-return { width: 68px; }
 body.pf-mobile-simple .pf-col-mktval { width: 80px; }
@@ -443,37 +323,8 @@ body.pf-mobile-simple .pf-nav-chart-container.pf-group-composition {
     margin-bottom: 4px;
     padding: 4px 0;
   }
-  body.pf-mobile-simple .pf-summary {
-    margin-bottom: 6px;
-  }
-  body.pf-mobile-simple .pf-summary-card {
-    padding: 5px 7px;
-  }
-  body.pf-mobile-simple .pf-tab-bar {
-    margin-bottom: 6px;
-  }
   body.pf-mobile-simple .pf-filter-bar {
     display: none !important;
-  }
-  /* 가로로 눕힌 폰은 높이가 390px 안팎이라, 헤더·요약·계좌·탭을 고정한 채 표
-     상자만 스크롤하면 표에 두 줄만 보였다. 가로에서는 표 높이 제한(실측
-     --pf-simple-table-max)을 풀고 페이지째 스크롤한다 — 요약·탭은 위로 밀려나고
-     표 머리행만 화면 위에 붙어 8~9줄이 보인다. 앱 헤더도 고정하지 않는다
-     (이동은 하단 탭바). overflow:clip 은 스크롤 컨테이너를 만들지 않아 머리행
-     sticky 가 페이지 기준으로 동작한다. */
-  body.pf-mobile-simple .header,
-  body.pf-mobile-simple .pf-tab-bar {
-    position: static;
-  }
-  body.pf-mobile-simple .main {
-    padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-  }
-  body.pf-mobile-simple .pf-table-wrap {
-    max-height: none;
-    overflow: clip;
-  }
-  body.pf-mobile-simple .pf-table tfoot td {
-    position: static;
   }
   body.pf-mobile-simple .pf-nav-chart-container.pf-nav-tall,
   body.pf-mobile-simple .pf-nav-chart-container.pf-nav-short,
@@ -554,3 +405,180 @@ body.pf-mobile-simple .pf-table tbody td.pf-stock-cell {
 body.pf-mobile-simple .pf-table thead th.pf-col-name,
 body.pf-mobile-simple .pf-table tfoot td:first-child { left: 0; z-index: 4; }
 
+
+/* 포트폴리오 모바일 화면. 세로 이동은 문서, 넓은 표의 가로 이동은 표만 담당한다. */
+@media (max-width:900px), (max-height:520px) and (max-width:1180px) {
+  body.pf-mobile-simple .main { padding-bottom:calc(64px + env(safe-area-inset-bottom, 0px)); }
+  body.pf-view-open .main { padding:0 8px calc(64px + env(safe-area-inset-bottom, 0px)); }
+  body.pf-view-open .header { position:static; margin:0; padding:2px; min-height:46px; gap:8px; }
+  body.pf-view-open .mobile-auth-name { display:none; }
+  body.pf-view-open .mobile-brand-name { font-size:15px; }
+  #portfolioView { --pf-tabs-h:44px; --pf-hair:color-mix(in srgb,var(--border) 65%,transparent); }
+  #portfolioView .pf-summary {
+    display:grid; grid-template-columns:minmax(0,1.54fr) repeat(3,minmax(0,1fr));
+    align-items:stretch; margin:0; gap:0; background:var(--surface);
+    border:1px solid var(--border); border-radius:13px; overflow:hidden;
+  }
+  #portfolioView .pf-summary:empty { display:none; }
+  #pfSummary .pf-summary-card {
+    min-width:0; padding:7px 4px; display:flex; align-items:center; border:0;
+    border-radius:0; gap:0; text-align:center; box-shadow:none;
+  }
+  #pfSummary .pf-summary-card:first-child { background:linear-gradient(110deg,#172b59,#294da0); color:white; }
+  #pfSummary .pf-summary-card + button:not(:nth-child(2)) { border-left:1px solid var(--pf-hair); }
+  #pfSummary .pf-summary-label { font-size:0; line-height:1.2; }
+  #pfSummary .pf-summary-label::after { content:"평가금액"; color:#e3edff; font-size:11px; }
+  #pfSummary button .pf-summary-label::after { color:var(--text-secondary); }
+  #pfSummary [data-period=today] .pf-summary-label::after { content:"오늘"; }
+  #pfSummary [data-period=mtd] .pf-summary-label::after { content:"이번 달"; }
+  #pfSummary [data-period=ytd] .pf-summary-label::after { content:"올해"; }
+  #pfSummary .pf-summary-value {
+    margin-top:3px; font-size:clamp(12px,3.5vw,15px); letter-spacing:-.04em; line-height:1.2;
+    white-space:normal; overflow-wrap:anywhere; font-weight:750;
+  }
+  #pfSummary .pf-summary-card:first-child .pf-summary-value { font-size:clamp(14px,4vw,18px); }
+  #pfSummary .pf-summary-card:first-child .pf-summary-value[data-long=true] { font-size:clamp(10px,3vw,13px); }
+  #pfSummary :is(.pf-summary-side,.pf-summary-sub,.pf-sparkline,.pf-summary-date,.pf-summary-info) { display:none; }
+  #portfolioView .pf-account-toolbar {
+    display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin:5px 0 0;
+  }
+  #portfolioView .pf-account-toolbar label {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  #pfAccountSelect { min-width:0; flex:1 1 70px; max-width:none; }
+  #portfolioView .pf-account-toolbar :is(select,button) {
+    margin:0; white-space:nowrap; min-height:36px; padding:5px 8px;
+    font-weight:650; font-size:12px; color:var(--text); border-radius:8px;
+  }
+  #portfolioView .pf-account-toolbar .js-pf-trade { background:var(--primary); border-color:var(--primary); color:white; }
+  #pfAccountState[data-combined=true] { display:none; }
+  #pfAccountState:not(:empty) { flex:1 0 100%; line-height:1.38; font-size:11px; }
+  #portfolioView .pf-realtime-status {
+    background:none; border:0; padding:3px 2px; min-height:25px; margin:0;
+    display:flex; flex-wrap:wrap; gap:2px 8px; align-items:center;
+  }
+  #portfolioView .pf-realtime-label { display:none; }
+  #portfolioView .pf-ws-status { font-size:11px; background:transparent; padding:0; border:0; min-height:0; }
+  #portfolioView .pf-ws-detail, #portfolioView .pf-nh-status { font-size:11px; overflow-wrap:anywhere; line-height:1.3; }
+  #portfolioView .pf-ws-detail { flex:1 1 96px; }
+  #portfolioView .pf-ws-toggle { min-height:32px; padding:4px 7px; font-size:11px; }
+  #portfolioView .pf-tab-bar {
+    position:sticky; top:0; z-index:35; height:var(--pf-tabs-h); margin:0 -8px;
+    padding:0 8px; gap:2px; border:0; border-radius:0; background:var(--surface);
+    box-shadow:inset 0 -1px var(--border); display:flex; flex-wrap:nowrap;
+  }
+  #portfolioView .pf-tab {
+    padding:0 7px; min-height:0; height:100%; min-width:0; font-size:13px;
+    color:var(--text-secondary); border:0; border-radius:0; background:none; box-shadow:none;
+  }
+  #portfolioView .pf-tab.active { color:var(--primary); box-shadow:inset 0 -2px currentColor; font-weight:800; }
+  #portfolioView .pf-tab[data-tab=household] { margin-right:auto; }
+  #portfolioView .pf-phone-btn {
+    display:inline-flex; align-items:center; justify-content:center; color:var(--text-secondary);
+    width:40px; height:100%; padding:0; border:0; background:transparent; border-radius:8px;
+  }
+  .pf-phone-btn svg { width:20px; height:20px; stroke:currentColor; stroke-width:2; stroke-linecap:round; fill:none; }
+  #portfolioView .pf-phone-btn[aria-expanded=true] { color:var(--primary); background:var(--hover); }
+  #portfolioView .pf-action-toggle::before { display:none; }
+  #portfolioView #pfSimpleToggle { min-width:44px; padding:0; border:0; background:none; color:var(--text-secondary); }
+  #portfolioView .pf-phone-tools {
+    display:none; position:absolute; top:calc(100% + 4px); right:8px; z-index:4;
+    background:var(--surface); color:var(--text); padding:6px; width:220px;
+    border:1px solid var(--border); border-radius:14px; box-shadow:0 10px 32px #0002;
+    max-height:calc(100dvh - 114px); overflow:auto;
+  }
+  #pfToolsToggle[aria-expanded=true] + #pfPhoneTools { display:grid; }
+  #pfPhoneTools :is(#pfOptionsToggle,.pf-action-toggle) {
+    margin:0; padding:0 12px; justify-content:flex-start; height:42px; width:100%;
+    border:0; border-radius:8px; font-size:13px; font-weight:650;
+  }
+  #pfPhoneTools .pf-currency-toggle { display:flex; align-items:center; margin:4px 0 0; }
+  #pfPhoneTools .pf-currency-toggle::before { content:"표시 통화"; padding-left:10px; margin-right:auto; font-size:12px; }
+  #portfolioView.pf-household-active :is(#pfToolsToggle,#pfPhoneTools,#pfFindToggle),
+  #portfolioView[data-section=performance] :is(#pfFindToggle,#pfOptionsToggle) { display:none; }
+  #pfHoldingsTab, #pfSearchBar, #pfActionBoard { scroll-margin-top:var(--pf-tabs-h); }
+  #pfHoldingsTab:not(.pf-options-open) #pfFilterBar:not(.pf-filtered) { display:none !important; }
+  #pfHoldingsTab #pfFilterBar.pf-filtered { display:flex !important; margin:6px 0; }
+  #pfHoldingsTab:not(.pf-options-open) #pfColToggles,
+  #pfHoldingsTab:not(.pf-options-open) #pfSearchBar > :not(.pf-search-wrap),
+  #pfHoldingsTab:not(.pf-find-open):not(.pf-options-open) #pfSearchBar { display:none; }
+  #pfHoldingsTab.pf-find-open #pfSearchBar { display:flex !important; }
+  #pfSearchBar { margin:6px 0; gap:6px; }
+  #pfSearchMeta:not(:empty) { position:static; padding:4px 2px 0; }
+  #pfSearchClear { top:0; right:0; min-height:40px; }
+  #pfHoldingsTab:not(.pf-options-open) :is(#pfCsvPanel,#pfAddPanel) { display:none !important; }
+  #pfHoldingsTab:not(.pf-options-open) #pfFilterBar:empty { display:none !important; }
+  #pfHoldingsTab.pf-options-open #pfFilterBar { margin-bottom:6px; }
+  #pfHoldingsTab.pf-options-open #pfColToggles { padding:8px; gap:2px 10px; background:var(--surface); border-radius:10px; }
+  #pfHoldingsTab.pf-options-open #pfColToggles label { min-height:30px; }
+  #pfSearchInput { min-height:40px; font-size:16px; }
+  #pfColToggles { gap:4px 12px; margin-bottom:8px; }
+  #pfColToggles label { min-height:34px; }
+  #pfTableWrap {
+    scroll-margin-top:var(--pf-tabs-h); max-height:none; overflow:clip; border:0; border-radius:0; margin:0 -8px;
+    overscroll-behavior-y:auto;
+  }
+  #pfTableWrap.pf-pan-x { overflow-x:auto; overscroll-behavior-x:contain; }
+  #pfTableWrap.pf-pan-x thead { position:relative; z-index:5; }
+  #pfTableWrap.pf-pan-x thead th { top:0; }
+  #pfTable thead th { top:var(--pf-tabs-h); background:var(--sidebar-bg); height:32px; border-bottom:0; box-shadow:inset 0 -1px var(--border); }
+  #pfTable thead th:first-child { padding-left:10px; }
+  #pfTable tfoot td { position:static; font-size:11px; padding:10px 3px; white-space:normal; overflow-wrap:anywhere; }
+  #pfTableWrap.pf-pan-x tfoot td:first-child { position:sticky; bottom:auto; left:0; }
+  #pfTable .pf-sort-arrow { margin-left:1px; font-size:9px; }
+  #pfTable tbody tr { scroll-margin-top:calc(var(--pf-tabs-h) + 35px); scroll-margin-bottom:64px; }
+  #pfTable tbody td { border-bottom:1px solid var(--pf-hair); }
+  #pfTable tbody tr:nth-child(even):not([data-heat-dir]), #pfTable tr:hover:not([data-heat-dir]) { background:var(--surface); }
+  #pfTable .pf-col-mktval { padding-right:8px; }
+  #pfTable tbody .pf-col-mktval { font-weight:650; }
+  #pfTable .pf-stock-cell { padding-left:8px; }
+  #pfTable .pf-col-num { font-variant-numeric:tabular-nums; letter-spacing:-.025em; }
+  #portfolioView #pfPerformanceTab .pf-deep-anchors { top:var(--pf-tabs-h); }
+  #portfolioView #pfPerformanceTab :is(.pf-deep-section,.pf-nav-chart-wrap,.pf-cashflow-section) { scroll-margin-top:calc(var(--pf-tabs-h) + 64px); }
+  body.pf-mobile-simple #pfTable { font-size:12px; }
+  body.pf-mobile-simple #pfTable tbody td { height:35px; padding-block:4px; }
+  body.pf-mobile-simple #pfTable .pf-stock-link strong { font-size:12px; letter-spacing:-.035em; }
+  body.pf-mobile-simple #pfTable .pf-stock-layout:not(:has(.pf-pair-connector)) { display:block; }
+  body.pf-mobile-simple #pfTable .pf-stock-layout .pf-row-position:empty { display:none; }
+  body.pf-mobile-simple #pfTable .pf-heat-val { font-size:11px; letter-spacing:-.025em; padding:2px 3px; }
+  #pfTable .pf-heat-gauge { top:auto; bottom:0; height:2px; }
+  #pfTable .pf-heat-val:not(:has(.pf-heat-icon)) { border-radius:5px; box-shadow:none; }
+  #pfTable .pf-heat-cell:has(.pf-heat-icon) .pf-heat-val { padding:2px 1px; gap:1px; font-size:10px; }
+  #pfTable .pf-heat-icon { font-size:10px; }
+  body.pf-heat-mode #pfTable tr[data-heat-dir]:not([data-heat-limit]) {
+    background-image:linear-gradient(90deg,rgba(var(--pf-heat-rgb),calc(var(--pf-heat-a)*.6)),transparent);
+  }
+  body.pf-mobile-simple #pfTableWrap:not(.pf-pan-x) .pf-stock-cell { background:transparent; }
+  body.pf-mobile-simple #pfTableWrap.pf-pan-x .pf-stock-cell { background:var(--surface); }
+  body.pf-mobile-simple #pfTableWrap.pf-pan-x .pf-stock-cell,
+  body:not(.pf-mobile-simple) #pfTableWrap.pf-pan-x .pf-stock-cell { box-shadow:inset -1px 0 var(--border); }
+  body.pf-mobile-simple #pfTable .pf-col-changepct { width:59px; }
+  body.pf-mobile-simple #pfTable th.pf-col-curprice { width:68px; }
+  body.pf-mobile-simple #pfTable .pf-col-curprice .pf-native-price { font-size:10px; line-height:1.18; }
+  body.pf-mobile-simple #pfTable .pf-col-return { width:62px; }
+  body.pf-mobile-simple #pfTable .pf-col-mktval { width:94px; }
+  body.pf-mobile-simple #pfTable tbody td.pf-col-num { white-space:normal; overflow-wrap:anywhere; }
+  body.pf-mobile-simple #pfTable tbody .pf-col-return { font-size:11px; }
+  body.pf-mobile-simple #pfTable tbody .pf-col-mktval { font-size:11.5px; }
+  body.pf-mobile-simple #pfTable tfoot td.pf-col-num { white-space:normal; overflow-wrap:anywhere; font-size:10.5px; }
+  body.pf-mobile-simple #pfTable tfoot td:first-child { padding-left:8px; }
+}
+@media (min-width:350px) and (max-width:389px) {
+  body.pf-mobile-simple #pfTable .pf-col-changepct { width:56px; }
+  body.pf-mobile-simple #pfTable th.pf-col-curprice { width:61px; }
+  body.pf-mobile-simple #pfTable td.pf-col-curprice { font-size:11px; }
+  body.pf-mobile-simple #pfTable .pf-col-curprice .pf-native-price { font-size:9px; letter-spacing:-.04em; }
+  body.pf-mobile-simple #pfTable .pf-col-return { width:55px; }
+  body.pf-mobile-simple #pfTable .pf-stock-link strong { font-size:11.5px; }
+}
+@media (max-width:370px) {
+  #portfolioView .pf-tab { font-size:12px; padding:0 4px; }
+  #portfolioView .pf-phone-btn { width:34px; }
+  #portfolioView .pf-account-toolbar :is(select,button) { font-size:11px; padding-inline:5px; }
+  body.pf-view-open .mobile-brand-name { display:none; }
+}
+@media (max-height:520px) and (max-width:1180px) {
+  #portfolioView { --pf-tabs-h:0px; }
+  #portfolioView .pf-tab-bar { position:relative; height:42px; }
+  body.pf-view-open .main { padding-bottom:calc(50px + env(safe-area-inset-bottom, 0px)); }
+}

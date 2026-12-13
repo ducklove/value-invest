@@ -135,9 +135,9 @@ function renderPortfolio(options = {}) {
     return;
   }
   const summaryOnly = !!(options && options.summaryOnly);
-  // 요약 카드가 채워지면 표 박스의 시작 위치가 바뀐다 — 간편 모드 높이를 다시 실측
+  // 요약 카드가 채워지면 표의 시작 위치가 바뀌므로 머리행을 다시 맞춘다.
   // (다음 프레임에 한 번만 도므로 어느 경로로 빠져나가든 안전하다).
-  if (typeof pfScheduleSimpleTableHeightSync === 'function') pfScheduleSimpleTableHeightSync();
+  if (typeof pfScheduleTableHeader === 'function') pfScheduleTableHeader();
   if (!summaryOnly) _pfInitSortableHeaders();
   _pfRenderColToggles();
   const tbody = document.getElementById('pfBody');
@@ -149,6 +149,7 @@ function renderPortfolio(options = {}) {
   // Show/hide filter bar and update counts
   const filterBar = document.getElementById('pfFilterBar');
   if (filterBar && !summaryOnly) {
+    filterBar.classList.toggle('pf-filtered', PfStore.filters.group !== null);
     filterBar.style.display = PfStore.items.length ? 'flex' : 'none';
     if (PfStore.items.length && PfStore.groups.length) {
       const counts = {};
@@ -202,7 +203,9 @@ function renderPortfolio(options = {}) {
     if (!summaryOnly) {
       table.style.display = 'none';
       empty.style.display = 'block';
-      empty.textContent = '포트폴리오가 비어 있습니다. 위 검색창에서 종목을 추가하세요.';
+      empty.textContent = typeof _pfIsSimpleModeViewport === 'function' && _pfIsSimpleModeViewport()
+        ? '보유 종목이 없습니다. 더보기(⋯)에서 종목 등록·필터·열 설정을 열어 보세요.'
+        : '포트폴리오가 비어 있습니다. 개별 등록으로 종목을 추가하세요.';
     }
     summary.innerHTML = '';
     if (typeof pfCloseSummaryContributors === 'function') pfCloseSummaryContributors();
@@ -552,6 +555,7 @@ function renderPortfolio(options = {}) {
   // Format helpers — values passed here are already FX-converted
   const _fmtUsdVal = v => '$' + Number(v).toLocaleString(undefined, {minimumFractionDigits: 3, maximumFractionDigits: 3});
   const _fv = v => PfStore.currency.unit === 'USD' ? _fmtUsdVal(v) : fmtKrw(v);
+  const totalText = _l ? _fv(_currentFxVal) : '-';
   const _fsv = v => {
     if (PfStore.currency.unit === 'USD') {
       const abs = Math.round(Math.abs(v));
@@ -578,7 +582,7 @@ function renderPortfolio(options = {}) {
     <div class="pf-summary-card">
       <div class="pf-summary-text">
         <div class="pf-summary-label">Total · 최신 평가 <span class="pf-summary-date">${_timeLabel}</span></div>
-        <div class="pf-summary-value">${_l ? _fv(_currentFxVal) : '-'}</div>
+        <div class="pf-summary-value" data-long="${totalText.length >= 10}">${totalText}</div>
         <div class="pf-summary-sub">${_l ? '투자금액 ' + _fv(_currentFxInvested) : _loadingSub}</div>
       </div>
       <div class="pf-summary-side">

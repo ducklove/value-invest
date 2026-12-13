@@ -340,9 +340,9 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
 
     <div class="pf-account-toolbar">
       <label for="pfAccountSelect">계좌</label><select id="pfAccountSelect"><option value="">전체 계좌 · 합산</option></select>
-      <button type="button" id="pfAccountsOpen">계좌 관리</button>
+      <button type="button" id="pfAccountsOpen" aria-label="계좌 관리">계좌 관리</button>
       <button type="button" id="pfRolloverOpen" class="pf-rollover-open" hidden>선물 롤오버</button>
-      <span id="pfAccountState">모든 계좌의 잔고를 합산합니다.</span>
+      <span id="pfAccountState" data-combined="true">모든 계좌의 잔고를 합산합니다.</span>
     </div>
     <div class="pf-realtime-status" aria-label="실시간 시세 연결 상태">
       <span class="pf-realtime-label">실시간 시세</span>
@@ -355,23 +355,34 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       <button class="pf-tab active" data-tab="holdings" aria-controls="pfHoldingsTab" aria-selected="true" onclick="pfSwitchTab('holdings')">보유종목</button>
       <button class="pf-tab" data-tab="performance" aria-controls="pfPerformanceTab" aria-selected="false" onclick="pfSwitchTab('performance')">심층 분석</button>
       <button class="pf-tab" data-tab="household" aria-controls="pfHouseholdTab" aria-selected="false" onclick="pfSwitchTab('household')">자산 통합관리</button>
-      <button class="pf-action-toggle js-pf-trade" type="button">매매 기록</button>
-      <button class="pf-action-toggle js-pf-cashflow" type="button" aria-haspopup="dialog" aria-controls="pfCfDialog">자금 입출금</button>
-      <button class="pf-action-toggle js-pf-distribution" type="button">분배금 출금</button>
-      <button class="pf-action-toggle" id="pfActionBoardToggle" type="button" aria-pressed="false" aria-controls="pfActionBoard" onclick="pfToggleActionBoard()" title="오늘의 투자 액션 보드 표시">액션</button>
+      <div class="pf-quick-actions" id="pfQuickActions">
+        <button class="pf-action-toggle js-pf-trade" type="button">매매 기록</button>
+        <button class="pf-action-toggle js-pf-cashflow" type="button" aria-haspopup="dialog" aria-controls="pfCfDialog">자금 입출금</button>
+      </div>
+      <button type="button" class="pf-phone-btn" id="pfFindToggle" aria-label="보유 종목 검색" aria-expanded="false" aria-controls="pfSearchBar" onclick="pfPhoneSearch()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
+      </button>
       <button class="pf-simple-toggle" id="pfSimpleToggle" type="button" aria-pressed="false" onclick="pfToggleSimpleMode()" title="모바일 간편 보기">간편</button>
-      <div class="pf-currency-toggle">
-        <button class="pf-currency-btn active" data-currency="KRW" onclick="pfSetCurrency('KRW')">₩</button>
-        <button class="pf-currency-btn" data-currency="USD" onclick="pfSetCurrency('USD')">$</button>
+      <button type="button" class="pf-phone-btn" id="pfToolsToggle" aria-label="포트폴리오 도구" aria-controls="pfPhoneTools" aria-expanded="false" onclick="pfPhoneToolsOpen()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.2M12 12h.2M20 12h.2" stroke-width="3.6"/></svg>
+      </button>
+      <div class="pf-phone-tools" id="pfPhoneTools">
+        <button type="button" class="pf-phone-btn" id="pfOptionsToggle" aria-expanded="false" aria-controls="pfFilterBar pfSearchBar pfColToggles" onclick="pfPhoneOptions()">종목 등록·필터·열 설정</button>
+        <button class="pf-action-toggle js-pf-distribution" type="button">분배금 출금</button>
+        <button class="pf-action-toggle" id="pfActionBoardToggle" type="button" aria-pressed="false" aria-controls="pfActionBoard" onclick="pfToggleActionBoard()" title="오늘의 투자 액션 보드 표시">액션</button>
+        <div class="pf-currency-toggle">
+          <button class="pf-currency-btn active" data-currency="KRW" onclick="pfSetCurrency('KRW')">₩</button>
+          <button class="pf-currency-btn" data-currency="USD" onclick="pfSetCurrency('USD')">$</button>
+        </div>
       </div>
     </div>
 
     <div id="pfHoldingsTab">
     <div class="pf-filter-bar" id="pfFilterBar"></div>
 
-    <div class="pf-add-bar">
+    <div class="pf-add-bar" id="pfSearchBar">
       <div class="pf-search-wrap">
-        <input class="pf-search-input" id="pfSearchInput" placeholder="보유 종목 검색 (종목명, 코드, 그룹, 태그)" autocomplete="off">
+        <input class="pf-search-input" id="pfSearchInput" aria-label="보유 종목 검색" placeholder="보유 종목 검색 (종목명, 코드, 그룹, 태그)" autocomplete="off">
         <button class="pf-search-clear" id="pfSearchClear" type="button" title="검색어 지우기" aria-label="검색어 지우기">×</button>
         <div class="pf-search-meta" id="pfSearchMeta"></div>
       </div>
@@ -442,7 +453,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       </table>
     </div>
     <div class="pf-empty" id="pfEmpty" style="display:none;">
-      포트폴리오가 비어 있습니다. 위 검색창에서 종목을 추가하세요.
+      포트폴리오가 비어 있습니다. 개별 등록으로 종목을 추가하세요.
     </div>
 
     <!-- 영역지도 모달. 기존 그룹 모달과 동일한 .pf-modal-overlay + .pf-modal

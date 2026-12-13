@@ -27,6 +27,8 @@ test('시세 갱신으로 종목 행을 교체해도 마우스 아래 일중 미
     <td class="pf-stock-cell"><a class="pf-stock-link"><strong>SK하이닉스</strong></a></td>
   </tr></tbody></table><button>표 밖</button>`);
   await page.addStyleTag({content: css});
+  // The stock tooltip uses the same price formatters as the portfolio view.
+  await page.addScriptTag({content: readFileSync(new URL('../../static/js/utils.js', import.meta.url), 'utf8')});
   await page.evaluate(data => {
     window.cssToken = (_name, fallback) => fallback;
     window.escapeHtml = String;

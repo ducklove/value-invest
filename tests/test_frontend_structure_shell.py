@@ -147,33 +147,30 @@ def test_simple_mode_columns_scale_with_width_and_landscape_scrolls_page():
     # 폴드 펼침(690~750px)에서 5열만 보이고 종목명 칸만 벌어지던 낭비 방지:
     # 폭 구간별로 숨김 규칙만 두고(사용자 열 설정 우선), 넓어질수록 열이 늘어난다.
     for query, col in [
-        ("@media (max-width: 379px)", ".pf-col-curprice"),
+        ("@media (max-width: 349px)", ".pf-col-curprice"),
         ("@media (max-width: 599px)", ".pf-col-qty"),
         ("@media (max-width: 699px)", ".pf-col-divyield"),
         ("@media (max-width: 819px)", ".pf-col-dividend"),
     ]:
         block = css[css.index(query):]
         assert f"body.pf-mobile-simple {col}" in block[:block.index("}")]
-    always_hidden = css[:css.index("@media (max-width: 379px)")]
+    always_hidden = css[:css.index("@media (max-width: 349px)")]
     assert "body.pf-mobile-simple .pf-col-qty,\n" not in always_hidden
-    # 가로 폰은 표 상자 높이 제한을 풀고 페이지째 스크롤한다(overflow:clip 은 머리행
-    # sticky 를 페이지 기준으로 둔다).
-    landscape = css[css.index("@media (max-height: 520px) and (max-width: 1180px) {"):]
-    assert "max-height: none;\n    overflow: clip;" in landscape
+    # 좁은 화면도 세로 스크롤을 페이지에 맡기고 가로 폰은 머리행만 남긴다.
+    assert "body.pf-mobile-simple .pf-table-wrap {\n  max-height: none;\n  overflow: clip;" in css
+    assert "#portfolioView { --pf-tabs-h:0px; }" in css
 
-def test_simple_mode_table_height_is_measured_not_a_constant():
-    # 간편 모드 표 박스가 화면보다 길면 페이지가 스크롤되면서 맨 위 요약 카드가
-    # 밀려 올라간다. 위 크롬 높이는 터치영역·safe-area 로 달라져 상수로 못 맞추므로
-    # JS 실측값(--pf-simple-table-max)이 우선하고 calc 는 폴백으로만 남는다.
+
+def test_mobile_table_uses_page_scroll_and_pins_wide_headers():
     css = (STATIC / "css" / "mobile-overrides.css").read_text(encoding="utf-8")
     shell_js = (JS / "portfolio-shell.js").read_text(encoding="utf-8")
+    assert "--pf-simple-table-max" not in css + shell_js
+    assert "#pfTableWrap.pf-pan-x { overflow-x:auto;" in css
+    assert "top:var(--pf-tabs-h)" in css
+    assert "safe-area-inset-bottom" in css
+    assert "function pfSyncTableHeader()" in shell_js
+    assert "new ResizeObserver(pfScheduleTableHeader)" in shell_js
 
-    assert "--pf-simple-table-max: calc(100dvh - 182px);" in css
-    assert "max-height: var(--pf-simple-table-max);" in css
-    assert "function pfSyncSimpleTableHeight()" in shell_js
-    assert "--pf-simple-table-max" in shell_js
-    # 리사이즈·회전·탭 복귀 뒤에도 다시 재도록 예약 훅이 걸려 있어야 한다.
-    assert shell_js.count("pfScheduleSimpleTableHeightSync()") >= 2
 
 def test_mobile_initial_entry_holds_page_scroll_at_top():
     # 로그인 상태 모바일 첫 진입에서 요약(집계 숫자)이 가려지지 않으려면, 데이터가
@@ -290,7 +287,8 @@ def test_mobile_simple_mode_is_read_only_and_nav_uses_bottom_tabbar():
     assert 'id="pfSimpleToggle"' in html
     assert "function pfSyncMobileFixedView()" in shell
     assert "function switchView(view, options = {})" in shell
-    assert "pfSwitchTab('holdings')" in shell
+    # 회전·키보드 리사이즈가 심층 분석 탭을 보유종목으로 바꾸면 안 된다.
+    assert "pfSwitchTab('holdings')" not in shell.split("function _pfApplySimpleMode")[1].split("function pfSyncTableHeader")[0]
     assert "pfSyncMobileFixedView();" in auth
 
     # 하단 탭바 도입으로 로그인 모바일을 포트폴리오에 고정하던 lock 은 해제됐다.
@@ -303,7 +301,7 @@ def test_mobile_simple_mode_is_read_only_and_nav_uses_bottom_tabbar():
     assert ".nav-btn, .mnav-btn" in shell
 
     # 간편 모드는 편집/부가 UI 를 감춰 읽기 전용으로 동작한다.
-    assert "body.pf-mobile-simple .pf-tab[data-tab=\"performance\"]" in styles
+    assert "body.pf-mobile-simple .pf-tab[data-tab=\"performance\"]" not in styles
     assert "body.pf-mobile-simple .pf-filter-bar" in styles
     assert "display: none !important;" in styles
     assert "body.pf-mobile-simple .pf-add-bar" in styles

@@ -117,6 +117,7 @@ function pfSwitchTab(tab) {
       if (requestId === _pfTabRequestId) return pfSwitchTab(tab);
     }).catch(error => reportApiError(error, '포트폴리오 화면 불러오기'));
   }
+  const changedTab = pfActiveTab !== tab;
   pfActiveTab = tab;
   document.querySelectorAll('.pf-tab').forEach(btn => {
     const active = btn.dataset.tab === tab;
@@ -130,10 +131,16 @@ function pfSwitchTab(tab) {
   performanceTab.style.display = tab === 'performance' ? '' : 'none';
   if (householdTab) householdTab.style.display = tab === 'household' ? '' : 'none';
   const portfolioView = document.getElementById('portfolioView');
-  if (portfolioView) portfolioView.classList.toggle('pf-household-active', tab === 'household');
-  // 보유종목 탭이 다시 보이면 간편 모드 표 박스 높이를 재실측(숨은 동안엔 0×0).
-  if (tab === 'holdings' && typeof pfScheduleSimpleTableHeightSync === 'function') {
-    pfScheduleSimpleTableHeightSync();
+  if (portfolioView) {
+    portfolioView.classList.toggle('pf-household-active', tab === 'household');
+    portfolioView.dataset.section = tab;
+    if (changedTab && typeof _pfIsSimpleModeViewport === 'function' && _pfIsSimpleModeViewport() && window.scrollY) {
+      window.scrollTo(0, 0);
+    }
+  }
+  // 표가 다시 보이면 가로 스크롤과 머리행 위치를 갱신한다.
+  if (tab === 'holdings' && typeof pfScheduleTableHeader === 'function') {
+    pfScheduleTableHeader();
   }
   const activeEl = tab === 'holdings' ? holdingsTab : tab === 'performance' ? performanceTab : householdTab;
   if (!activeEl) return;

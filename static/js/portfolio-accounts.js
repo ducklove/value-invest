@@ -30,6 +30,7 @@ async function pfLoadAccounts(force = false) {
   }
   const account = rows.find(row => row.account_id === PfStore.accountId);
   const state = _pfAccountEl('pfAccountState');
+  if (state) state.dataset.combined = String(!account);
   if (state) state.textContent = account?.broker ? `${pfBrokerName(account.broker)} 조회 연동 · ${account.connection?.last_sync_at ? '최근 동기화 ' + new Date(account.connection.last_sync_at).toLocaleString('ko-KR') : '첫 동기화 대기'}${account.connection?.sync_error ? ' · 동기화 확인 필요' : ''}` : account ? '이 계좌의 종목과 현금을 표시합니다.' : '모든 계좌의 동일 종목과 현금을 합산합니다.';
   if (state && account) state.textContent += ' NAV·기간 실적은 전체 계좌에서 확인하세요.';
   pfRenderRolloverEntry(account);
