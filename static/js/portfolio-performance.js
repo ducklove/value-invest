@@ -61,7 +61,11 @@ function _pfDeepNavSync() {
   const line = nav.getBoundingClientRect().bottom + 24;
   let current = links[0];
   links.forEach(link => {
-    if (targetTop(link) <= line) current = link;
+    // A section link lands on its heading, a few pixels above its first card.
+    const group = link.closest('.pf-deep-nav-group');
+    const first = group.querySelector('.pf-deep-anchor-link') === link;
+    const target = first ? group.querySelector('.pf-deep-nav-section') : link;
+    if (targetTop(target || link) <= line) current = link;
   });
   // 방금 누른 대상이 화면에는 보이는데 기준선까지 못 올라온 경우(페이지 끝이라 더 못 내려감)에는
   // 누른 쪽을 현재로 둔다. 기준선을 지나거나 화면 밖으로 나가면 다시 위치로 판단한다.
@@ -97,9 +101,21 @@ function pfInitDeepNav() {
     // 스크롤 컨테이너가 화면 크기에 따라 달라서(창 또는 본문 영역) 캡처 단계에서 한 번에 받는다.
     document.addEventListener('scroll', queue, { capture: true, passive: true });
     window.addEventListener('resize', queue, { passive: true });
+    // 카드가 비동기로 채워지면 스크롤을 멈춘 상태에서도 현재 섹션이 달라질 수 있다.
+    if (typeof ResizeObserver === 'function') {
+      const resize = new ResizeObserver(queue);
+      document.querySelectorAll('#pfPerformanceTab .pf-deep-section').forEach(el => resize.observe(el));
+    }
     document.addEventListener('click', event => {
       const link = event.target && event.target.closest ? event.target.closest('.pf-deep-anchors a[href^="#"]') : null;
-      if (!link) return;
+      if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      // 로그인 직후 모바일의 기본 경로는 / 이다. 해시 변경으로 popstate가
+      // 메인 화면을 다시 열지 않도록 이 탭 안에서는 문서 위치만 바꾼다.
+      const target = document.getElementById(link.hash.slice(1));
+      if (target && typeof _pfIsSimpleModeViewport === 'function' && _pfIsSimpleModeViewport()) {
+        event.preventDefault();
+        target.scrollIntoView({block:'start'});
+      }
       _pfDeepNavPinned = link;
       queue();
     });

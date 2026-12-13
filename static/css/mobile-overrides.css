@@ -582,3 +582,260 @@ body.pf-mobile-simple .pf-table tfoot td:first-child { left: 0; z-index: 4; }
   #portfolioView .pf-tab-bar { position:relative; height:42px; }
   body.pf-view-open .main { padding-bottom:calc(50px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* 심층 분석과 자산 통합관리의 공통 모바일 내비게이션 */
+.pf-deep-links { display:contents; }
+#pfDeepHelp, #hhRefresh svg, .pf-tab-bar .hh-header { display:none; }
+#hhRegisterTotals i { font-style:normal; }
+#pfDeepGuide {
+  width:min(460px,92vw); padding:0; margin:auto; color:var(--text); background:var(--surface);
+  border:1px solid var(--border); border-radius:16px;
+}
+#pfDeepGuide::backdrop { background:var(--overlay-bg); }
+#pfDeepGuide form { padding:12px 16px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--border); }
+#pfDeepGuide h3 { font-size:16px; margin:0; }
+#pfDeepGuide > div { max-height:66dvh; overflow:auto; overscroll-behavior:contain; padding:0 16px 18px; }
+#pfDeepGuide h4 { color:var(--primary); margin:16px 0 5px; font-size:14px; }
+#pfDeepGuide p { font-size:13px; line-height:1.6; margin:5px 0; }
+
+@media (max-width:760px) {
+  #portfolioView { --pf-deep-h:74px; --hh-tabs-h:44px; }
+  #portfolioView[data-section=performance] #pfDeepHelp {
+    display:block; border:0; background:none; color:var(--primary); font-size:12px;
+    padding:0 6px; height:100%; font-weight:650; white-space:nowrap;
+  }
+  #pfPerformanceTab, #pfHouseholdTab { font-variant-numeric:tabular-nums; }
+  #pfPerformanceTab { gap:8px; min-width:0; grid-template-columns:minmax(0,1fr); }
+  #pfPerformanceTab .pf-deep-head, #pfDeepPerformance > .pf-deep-section-head { display:none; }
+  #portfolioView #pfPerformanceTab .pf-deep-anchors,
+  #pfHouseholdContent .hh-tabs {
+    position:sticky; top:var(--pf-tabs-h); z-index:30; align-self:start;
+    margin:0 -8px; padding:5px 8px; gap:2px; border:0; background:var(--surface);
+    box-shadow:inset 0 -1px var(--border); overflow:visible;
+  }
+  #portfolioView #pfPerformanceTab .pf-deep-anchors {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:34px;
+    height:var(--pf-deep-h);
+  }
+  #pfPerformanceTab .pf-deep-nav-group { border:none; padding:0; min-width:0; border-radius:0; box-shadow:none; }
+  #pfPerformanceTab .pf-deep-nav-section, #pfHouseholdContent .hh-tabs button {
+    display:grid; place-items:center; height:34px; width:100%; font-size:12px; font-weight:650;
+    padding:0; color:var(--text-secondary); letter-spacing:-.035em; border-radius:8px; border:0;
+  }
+  #pfPerformanceTab .is-active > .pf-deep-nav-section, #pfHouseholdContent .hh-tabs button[aria-pressed=true] {
+    background:linear-gradient(115deg,#203769,#2a51a7); color:#fff; font-weight:750;
+  }
+  /* 상위 네 분류는 그대로 두고 현재 분류의 링크만 둘째 줄에 표시한다. */
+  #pfPerformanceTab .is-spy .pf-deep-links { display:none; }
+  #pfPerformanceTab .is-spy .is-active > .pf-deep-links {
+    position:absolute; inset:39px 8px 0; display:flex; justify-content:space-evenly;
+  }
+  #pfPerformanceTab .pf-deep-links .pf-deep-anchor-link {
+    flex:1 1 auto; min-width:0; display:grid; place-items:center; padding:0 4px;
+    color:var(--text-secondary); font-weight:600; font-size:12px; border-radius:0; white-space:nowrap;
+  }
+  #pfPerformanceTab .pf-deep-links .pf-deep-anchor-link.is-active {
+    color:var(--primary); box-shadow:inset 0 -2px currentColor; background:none; font-weight:750;
+  }
+  #portfolioView #pfPerformanceTab :is(.pf-deep-section,.pf-nav-chart-wrap,.pf-cashflow-section,input,select,textarea,summary) {
+    scroll-margin-top:calc(var(--pf-tabs-h) + var(--pf-deep-h) + 8px);
+  }
+  #pfPerformanceTab .pf-deep-section { gap:8px; }
+  #pfPerformanceTab .pf-deep-section + .pf-deep-section { margin-top:8px; }
+  #pfPerformanceTab .pf-deep-section-head { gap:4px 8px; align-items:center; }
+  #pfPerformanceTab .pf-deep-section-head h3 { font-size:15px; }
+  #pfPerformanceTab .pf-deep-section-head span { font-size:11px; }
+  #pfPerformanceTab .pf-analysis-card {
+    min-width:0; padding:12px; margin:0; border:1px solid var(--border); border-radius:14px;
+    box-shadow:none; overflow-wrap:anywhere;
+  }
+  #pfPerformanceTab .pf-nav-header { margin:0 0 9px; gap:6px; align-items:center; }
+  #pfPerformanceTab .pf-nav-header h3, #pfPerformanceTab #pfCashflowWrap > h3 { font-size:15px; letter-spacing:-.03em; }
+  #pfPerformanceTab .pf-chart-note { font-size:11.5px; line-height:1.45; word-break:keep-all; }
+  #pfPerformanceTab .pf-nav-chart-container { height:clamp(168px,50vw,238px); }
+  #pfPerformanceTab .pf-nav-chart-container.pf-nav-tall { height:clamp(178px,54vw,260px); }
+  #pfPerformanceTab .pf-lite-tooltip { min-width:min(150px,100%); max-width:100%; max-height:100%; }
+  #pfPerformanceTab .pf-chart-range { margin-top:4px; gap:2px 6px; font-size:11px; }
+  #pfPerformanceTab .pf-chart-range span { margin-left:auto; }
+  #pfNavWrap > p.pf-chart-note { margin:5px 0; }
+  #pfPerformanceTab :is(#pfNavReturns,#pfValueStats) {
+    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:1px; border:1px solid var(--pf-hair);
+    margin-top:8px; background:var(--pf-hair); border-radius:10px; overflow:hidden;
+  }
+  #pfPerformanceTab .pf-nav-ret-card { padding:7px 8px; box-shadow:none; }
+  #pfPerformanceTab :is(#pfNavReturns,#pfValueStats) .pf-nav-ret-card {
+    min-width:0; padding:6px 2px; border:0; border-radius:0; text-align:center; grid-column:span 2;
+  }
+  #pfPerformanceTab :is(#pfNavReturns,#pfValueStats) .pf-nav-ret-card[data-role=range] { grid-column:span 3; }
+  body.pf-mobile-simple #pfPerformanceTab .pf-nav-ret-card[data-role=range] { display:none; }
+  #pfPerformanceTab .pf-nav-ret-value { font-size:14px; letter-spacing:-.035em; }
+  #pfPerformanceTab #pfValueStats .pf-nav-ret-value { font-size:12px; }
+  #pfPerformanceTab .pf-risk-empty, #pfPerformanceTab .pf-chart-message { font-size:12px; padding:12px 8px; }
+  #pfPerformanceTab .pf-nav-chart-container:has(.pf-chart-message) { height:auto; min-height:64px; }
+  #pfPerformanceTab .valuation-period-btns { gap:1px; }
+  #pfPerformanceTab .valuation-period-btns button { min-height:32px; font-size:12px; padding-inline:8px; }
+  #pfPerformanceTab .pf-mini-btn { min-height:34px; }
+  #pfPerformanceTab :is(.pf-ghost-tiles,.pf-risk-grid) { gap:5px; }
+  #pfPerformanceTab :is(.pf-insight-form,.pf-insight-controls,.pf-ai-toolbar) > * { min-width:0; }
+  #pfPerformanceTab :is(input,select,textarea) { max-width:100%; }
+  #pfPerformanceTab :is(input,select,textarea):focus { font-size:16px; }
+  #pfPerformanceTab .pf-insight-controls { display:grid; grid-template-columns:1fr 1fr auto; align-items:end; gap:6px; }
+  #pfPerformanceTab .pf-insight-controls input { width:100%; min-width:0; padding-inline:3px; }
+  #pfPerformanceTab .pf-period-report-head { align-items:stretch; }
+  #pfPerformanceTab .pf-ai-model-picker { min-width:0; width:100%; margin:0; }
+  #pfPerformanceTab .pf-ai-model-input { width:100%; min-height:36px; }
+
+  /* 입출금 내역의 날짜·금액을 한 줄에, 기준가와 좌수를 아래에 둔다. */
+  #pfCfTable, #pfCfBody { display:block; width:100%; min-width:0; }
+  #pfCfTable thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  #pfCfBody tr { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; align-items:center; padding:10px 0; border-top:1px solid var(--border); }
+  #pfCfBody tr td { width:auto; border:0; padding:0; box-shadow:none; white-space:normal; background:none; text-align:left; font-size:12px; }
+  #pfCfBody td[colspan] { grid-column:1/-1; }
+  #pfCfBody td.pf-cf-amount { text-align:right; font-weight:750; }
+  #pfCfBody td:nth-child(4)::before { content:"기준가"; }
+  #pfCfBody td:nth-child(5)::before { content:"좌수 변동"; }
+  #pfCfBody td:nth-child(6)::before { content:"잔여 좌수"; }
+  #pfCfBody td::before { display:block; font-size:11px; color:var(--text-secondary); }
+  #pfCfBody td:nth-child(7) { grid-column:1/3; }
+  #pfCfBody td:nth-child(8) { justify-self:end; }
+  #pfCfBody .pf-row-btn.delete { min-width:32px; min-height:32px; }
+
+  /* 자산 통합관리. 저장과 도움말은 상단 탭 오른쪽, 조회 기준은 메뉴 아래에 둔다. */
+  #portfolioView.pf-household-active .pf-tab-bar .hh-header {
+    display:flex; padding:0; flex-wrap:nowrap; gap:0; margin-left:auto; height:100%;
+  }
+  .pf-tab-bar .hh-header :is(h2,.hh-text span,#hhRefresh span) { display:none; }
+  .pf-tab-bar .hh-header .pf-hh-hero-actions { gap:3px; flex-wrap:nowrap; }
+  .pf-tab-bar .hh-header :is(.hh-text,#hhRefresh) {
+    display:grid; place-items:center; padding:0; border:0; color:var(--text-secondary);
+    background:none; width:35px; min-height:40px;
+  }
+  .pf-tab-bar .hh-text::before { content:"?"; width:17px; height:17px; border:1.6px solid currentColor; border-radius:50%; line-height:15px; font-size:12px; }
+  .pf-tab-bar #hhRefresh svg { display:block; width:19px; height:19px; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; fill:none; }
+  .pf-tab-bar #pfHouseholdSaveBtn { min-height:33px; padding:0 8px; white-space:nowrap; background:#2454c4; color:white; }
+  .pf-tab-bar #pfHouseholdSaveBtn:disabled { color:var(--text-secondary); background:var(--surface-muted); border-color:var(--border); }
+  #pfHouseholdTab > #pfHouseholdSaveStatus:not(:empty) { display:block; text-align:right; font-size:12px; color:var(--primary); padding:5px 2px; }
+  #pfHouseholdTab { padding-bottom:0; }
+  #pfHouseholdContent .hh-tabs {
+    display:grid; grid-template-columns:.72fr repeat(4,minmax(0,1fr)); height:var(--hh-tabs-h);
+    scroll-margin-top:var(--pf-tabs-h);
+  }
+  #pfHouseholdContent .hh-meta { min-height:32px; padding:3px 2px; font-size:11px; }
+  #pfHouseholdContent .hh-meta button { padding:4px 2px; }
+  #pfHouseholdContent :is(input,select,button,summary,.pf-hh-asset-row) {
+    scroll-margin-top:calc(var(--pf-tabs-h) + var(--hh-tabs-h) + 8px);
+    scroll-margin-bottom:calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+  #pfHouseholdContent .pf-hh-card { box-shadow:none; }
+  #pfHouseholdContent .pf-hh-card-head { padding:10px 12px 8px; gap:6px; }
+  #pfHouseholdSummary {
+    grid-template-columns:minmax(0,1.04fr) minmax(0,1.5fr); gap:0; background:var(--surface);
+    overflow:hidden; border:1px solid var(--hh-line); border-radius:14px;
+  }
+  #pfHouseholdSummary article {
+    min-width:0; display:flex; align-items:center; justify-content:space-between; gap:4px;
+    padding:6px 12px; border:0; box-shadow:none; border-radius:0;
+  }
+  #pfHouseholdSummary article + article + article { border-top:1px solid var(--pf-hair); }
+  #pfHouseholdSummary article strong { margin:0; font-size:13px; text-align:right; }
+  #pfHouseholdSummary article span { font-size:11px; white-space:nowrap; }
+  #pfHouseholdSummary .pf-hh-summary-primary {
+    grid-row:span 3; background:linear-gradient(120deg,#172b59,#294da0);
+    flex-direction:column; justify-content:center; gap:1px; padding:8px 4px;
+  }
+  #pfHouseholdSummary .pf-hh-summary-primary strong { font-size:clamp(17px,5vw,22px); text-align:center; }
+  #pfHouseholdSummary article:not(.pf-hh-summary-primary) small { display:none; }
+  #hhHistory { padding:0 12px 10px; }
+  #hhHistory .hh-trend-caption { padding-bottom:4px; }
+  #hhHistory .hh-trend-caption strong { font-size:17px; }
+  #hhHistory .hh-trend-caption span, #hhHistory .hh-dates { font-size:11px; }
+  #hhHistory input { height:28px; margin:0; }
+  #hhHistory output { line-height:1.35; }
+  #pfHouseholdContent .hh-empty { min-height:0; padding:12px; gap:4px; font-size:12px; }
+  #pfHouseholdContent .hh-empty strong { font-size:14px; }
+  #pfHouseholdContent .hh-empty button { min-height:34px; }
+  #pfHouseholdMix .pf-hh-mix-body { grid-template-columns:100px minmax(0,1fr); gap:12px; }
+  #pfHouseholdMix .pf-hh-donut { width:100px; height:100px; }
+  #pfHouseholdMix .pf-hh-donut > div { padding-inline:2px; }
+  #pfHouseholdMix .pf-hh-donut strong { font-size:11px; max-width:100%; letter-spacing:-.05em; }
+  #pfHouseholdMix .pf-hh-mix-row { grid-template-columns:7px minmax(0,1fr) auto auto; gap:5px; align-items:center; }
+  #pfHouseholdMix .pf-hh-mix-row strong { grid-column:3; text-align:right; }
+  #pfHouseholdMix .pf-hh-mix-row em { grid-column:4; }
+  #hhBrief { display:grid; grid-template-columns:1fr auto; gap:3px; }
+  #hhBrief:empty { display:none; }
+  #hhBrief strong { font-size:16px; }
+  #hhBrief button { grid-column:2; justify-self:end; }
+  #pfHouseholdContent .hh-toolbar { margin:0 0 8px; }
+  .hh-month :is(input,button) { min-height:36px; }
+  #hhMonthly .hh-headline { gap:6px; margin-bottom:8px; padding:12px; }
+  #hhMonthly .hh-headline > div { width:100%; display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:2px 6px; }
+  #hhMonthly .hh-headline strong { font-size:19px; }
+  #hhMonthly .hh-headline p { font-size:11px; }
+  #hhMonthly .hh-factor { padding:5px 0; }
+  #hhMonthly .hh-pair b { text-align:right; flex-shrink:0; max-width:60%; }
+  #hhMonthly .hh-daily summary { min-height:40px; }
+  #pfHouseholdContent :is(.pf-hh-assets-head,.pf-hh-retirement-card > .pf-hh-card-head) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px;
+  }
+  #pfHouseholdContent :is(.pf-hh-assets-head,.pf-hh-retirement-card > .pf-hh-card-head) > div { display:contents; }
+  #pfHouseholdContent :is(.pf-hh-assets-head,.pf-hh-retirement-card > .pf-hh-card-head) p { grid-area:2 / 1 / 3 / -1; font-size:11.5px; }
+  #pfHouseholdContent .pf-hh-card-head .pf-hh-secondary-btn { min-height:34px; color:var(--primary); }
+  #hhRegisterTotals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); text-align:center; padding:8px 2px; }
+  #hhRegisterTotals i { display:none; }
+  #hhRegisterTotals span { font-size:11px; color:var(--text-secondary); }
+  #hhRegisterTotals b { display:block; color:var(--text); font-size:13px; letter-spacing:-.035em; }
+  #hhRegisterTotals span:first-child b { color:var(--primary); }
+  #pfHouseholdAssets .pf-hh-asset-row { gap:8px; margin-top:6px; padding:8px; }
+  #pfHouseholdAssets .hh-compact { min-height:40px; }
+  #pfHouseholdAssets .hh-compact small { margin-top:2px; }
+  #pfHouseholdAssets .pf-hh-asset-fixed { grid-template-columns:1fr auto auto; gap:4px; }
+  #pfHouseholdAssets .pf-hh-asset-fixed .pf-hh-retire-check { grid-column:3; margin-left:6px; }
+  #pfHouseholdAssets .pf-hh-amount-field { grid-column:1/-1; }
+  #pfHouseholdAssets .pf-hh-asset-row:not(.pf-hh-asset-fixed) > label:has([aria-label="자산 이름"]) { grid-column:1/-1; grid-row:2; }
+  #pfHouseholdContent :is(.pf-hh-asset-row,.pf-hh-retirement-form) :is(input:not([type=checkbox]),select) { font-size:16px; min-height:40px; min-width:0; }
+  #pfHouseholdContent .pf-hh-retirement-empty { min-height:0; padding:10px; }
+  #pfHouseholdContent .pf-hh-retirement-empty > span { display:none; }
+  #pfHouseholdContent .pf-hh-retirement-empty h4 { margin:0 0 4px; }
+  #pfHouseholdContent .pf-hh-retirement-empty > div { margin-top:8px; padding-top:8px; }
+  #pfHouseholdContent .pf-hh-readiness { border:0; min-height:0; padding:0; gap:8px; }
+  #pfHouseholdContent .pf-hh-readiness-score { min-height:48px; }
+  #pfHouseholdContent .pf-hh-readiness-score strong { font-size:24px; }
+  #pfHouseholdContent .pf-hh-progress { height:5px; }
+  #pfHouseholdContent .pf-hh-readiness-main > p { margin:5px 0 7px; }
+  #pfHouseholdContent .pf-hh-retire-stats { gap:1px; background:var(--hh-line); border-radius:10px; overflow:hidden; border:1px solid var(--hh-line); }
+  #pfHouseholdContent .pf-hh-retire-stats div { border:0; background:var(--surface); border-radius:0; padding:6px 10px; }
+  #pfHouseholdContent .pf-hh-retire-stats strong { margin-top:0; font-size:13px; }
+  #pfHouseholdContent .pf-hh-retire-timeline { margin-top:6px; font-size:11px; }
+  #pfHouseholdRetirementForm { gap:8px; }
+  #pfHouseholdContent .pf-hh-wealth-card .pf-hh-card-head { display:grid; grid-template-columns:1fr auto; }
+  #pfHouseholdContent .pf-hh-wealth-head-actions { display:contents; }
+  #pfHouseholdRankBadge { grid-area:1 / 2; justify-self:end; padding:5px 9px; font-size:12px; }
+  #pfHouseholdWealthViewToggle { grid-column:1/-1; }
+  #pfHouseholdWealthChart .pf-hh-axis-prefix { display:none; }
+  #pfHouseholdWealthChart .pf-hh-user-label { font-size:18px; }
+  #pfHouseholdWealthChart[data-view="top1"] .pf-hh-user-label { font-size:16px; }
+  #pfHouseholdWealthChart .pf-hh-user-label-bg { transform-box:fill-box; transform-origin:center; transform:scale(1.16,1.15); }
+  #pfHouseholdWealthViewToggle button { flex:1; min-height:30px; }
+  #pfHouseholdThresholds > div { padding:7px 8px; }
+  #pfHouseholdThresholds strong { margin-top:1px; }
+  #hhNationalMix { padding:0 12px 12px; }
+  #hhNationalMix .pf-hh-broad-compare { padding:0; border:0; background:none; }
+  #pfHouseholdContent .pf-hh-footnote { margin:8px 12px 12px; font-size:11px; }
+}
+@media (min-width:371px) and (max-width:389px) {
+  body.pf-view-open .mobile-brand-name { font-size:14px; letter-spacing:-.04em; }
+}
+@media (max-width:370px) {
+  #portfolioView[data-section=performance] #pfDeepHelp { font-size:11px; padding-inline:2px; }
+  #portfolioView[data-section=performance] #pfSimpleToggle { min-width:35px; font-size:12px; }
+  .pf-tab-bar .hh-header :is(.hh-text,#hhRefresh) { width:30px; }
+  .pf-tab-bar #pfHouseholdSaveBtn { font-size:11px; padding-inline:5px; }
+  #pfHouseholdSummary article { padding-inline:8px; }
+  #pfHouseholdMix .pf-hh-mix-body { grid-template-columns:90px minmax(0,1fr); gap:8px; }
+  #pfHouseholdMix .pf-hh-donut { width:90px; height:90px; }
+  #pfHouseholdMix .pf-hh-mix-row strong { grid-column:2/-1; }
+  #pfHouseholdMix .pf-hh-mix-row em { grid-column:3/-1; }
+  #pfPerformanceTab .valuation-period-btns button { padding-inline:6px; }
+  #pfPerformanceTab .pf-deep-links .pf-deep-anchor-link { font-size:11.5px; padding-inline:2px; }
+  #pfPerformanceTab .pf-chart-range span { margin-left:0; }
+}

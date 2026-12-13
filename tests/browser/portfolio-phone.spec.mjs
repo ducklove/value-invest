@@ -2,8 +2,9 @@ import { test, expect } from '@playwright/test';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'ko-KR' });
 
-async function openHoldings(page) {
+async function openHoldings(page, navHistory) {
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+  if (navHistory) await page.route('**/api/portfolio/nav-history*', r => r.fulfill({json:navHistory}));
   await page.goto('/login');
   await page.locator('#loginEmail').fill('browser@example.com');
   await page.locator('#loginPassword').fill('browser-test-password');
@@ -137,4 +138,95 @@ test('좁은 폰과 가로 화면에서 페이지 넘침 없이 메뉴와 마지
     expect(await page.evaluate(() => document.querySelector('#pfFoot').getBoundingClientRect().bottom <=
       document.querySelector('#mobileTabbar').getBoundingClientRect().top)).toBe(true);
   }
+});
+
+test('심층 분석 두 줄 메뉴로 16개 카드를 이동하고 차트의 날짜와 도움말을 확인한다', async ({page}) => {
+  const history = Array.from({length:100}, (_, i) => ({
+    date:new Date(Date.UTC(2026, 0, 1+i)).toISOString().slice(0,10),
+    nav:1000+i, return_nav:1000+i, total_value:(1000+i)*1000000, total_units:1000000,
+  }));
+  await openHoldings(page, history);
+  await page.locator('[data-tab=performance]').tap();
+  const nav = page.locator('.pf-deep-anchors');
+  const entryURL = page.url();
+  await expect(nav.locator('.pf-deep-nav-section:visible')).toHaveCount(4);
+  const stats = page.locator('#pfNavReturns .pf-nav-ret-card:visible');
+  await expect(stats).toHaveCount(6);
+  await page.locator('#pfSimpleToggle').tap();
+  await expect(stats).toHaveCount(8);
+  await page.locator('#pfSimpleToggle').tap();
+  await expect(stats).toHaveCount(6);
+  await expect(page.locator('#pfNavReturns')).toContainText(/최근 90일\+8\.92%/);
+  expect((await page.locator('#pfNavWrap').boundingBox()).y).toBeLessThan(310);
+  await page.locator('#pfDeepHelp').tap();
+  await expect(page.locator('#pfDeepGuide')).toBeVisible();
+  await page.locator('#pfDeepGuide button').tap();
+  await page.locator('#pfNavChart canvas').tap();
+  await expect(page.locator('#pfNavChart .pf-lite-tooltip')).toBeVisible();
+  // Include real amounts and cancellation controls without posting a cashflow.
+  await page.evaluate(() => renderCashflows([{
+    id:207, type:'deposit', amount:2560000, date:'2026-10-27', nav_at_time:1000,
+    units_change:2560, memo:'월 정기 입금',
+  }]));
+  await page.setViewportSize({width:320,height:680});
+  let count = 0;
+  for (const id of ['pfDeepIncome','pfDeepRecords','pfDeepExposure','pfDeepPerformance']) {
+    const group = nav.locator('[data-section="' + id + '"]');
+    await group.locator('.pf-deep-nav-section').tap();
+    await expect(group).toHaveClass(/is-active/);
+    const links = group.locator('.pf-deep-anchor-link');
+    for (const link of await links.all()) {
+      await link.tap();
+      await expect(link).toHaveAttribute('aria-current','true');
+      const target = page.locator(await link.getAttribute('href'));
+      await expect.poll(async () => {
+        const bar = await nav.boundingBox();
+        const card = await target.boundingBox();
+        return card.y >= bar.y + bar.height - 1 && card.y < 620;
+      }).toBe(true);
+      count++;
+    }
+  }
+  expect(count).toBe(16);
+  expect(page.url()).toBe(entryURL);
+  expect(await nav.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.locator('#pfCfTable').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('자산 관리 메뉴와 저장은 편집 중에도 보이고, 회전 후에도 한 번만 표시된다', async ({page}) => {
+  await openHoldings(page);
+  await page.locator('[data-tab=household]').tap();
+  await expect(page.locator('#pfHouseholdContent')).toBeVisible();
+  const save = page.locator('#pfHouseholdSaveBtn');
+  await expect(page.locator('.pf-tab-bar #pfHouseholdSaveBtn')).toBeVisible();
+  await page.locator('.hh-title button').tap();
+  await expect(page.locator('#hhManual')).toBeVisible();
+  await page.locator('#hhManual button').tap();
+  const summary = await page.locator('#pfHouseholdSummary').boundingBox();
+  expect(summary.height).toBeLessThan(130);
+  await page.locator('[data-hh-tab=assets]').tap();
+  for (let i=0; i<3; i++) {
+    await page.locator('.pf-hh-assets-head .pf-hh-secondary-btn').tap();
+    const name = page.locator('input[aria-label="자산 이름"]').last();
+    await expect(name).toBeFocused();
+    await name.fill('예금 ' + i);
+  }
+  await expect(save).toBeEnabled();
+  expect((await save.boundingBox()).y).toBeLessThan(50);
+  await expect(page.locator('.hh-tabs')).toBeInViewport({ratio:1});
+  for (const [width,height] of [[844,390],[320,680],[430,932],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await expect(save).toHaveCount(1);
+    await expect(save).toBeVisible();
+    await expect(page.locator('input[aria-label="자산 이름"]').last()).toHaveValue('예금 2');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.locator('[data-hh-tab=retire]').tap();
+  await expect(page.locator('#pfHouseholdRetirementResult')).toBeInViewport();
+  await page.locator('[data-hh-tab=compare]').tap();
+  await page.locator('#pfHouseholdWealthViewToggle [data-view=top1]').tap();
+  await expect(page.locator('#pfHouseholdWealthChart')).toHaveAttribute('data-view','top1');
+  await page.locator('[data-tab=holdings]').tap();
+  await expect(save).toBeHidden();
 });

@@ -104,3 +104,11 @@ test("다른 탭에서는 표시를 건드리지 않는다", async () => {
   await scrollTo(1500);
   assert.deepEqual(active(), { group: "secA", link: "#cardA1", count: 1 });
 });
+
+test("분류 제목까지 이동하면 첫 카드가 기준선 아래여도 그 분류를 펼친다", async () => {
+  const { w, scrollTo, active } = setup();
+  w.pfSwitchTab("performance");
+  await scrollTo(1450); // section top 50, first card top 90, activation line 64
+  assert.deepEqual(active(), { group: "secB", link: "#cardB1", count: 1 });
+  w.close();
+});

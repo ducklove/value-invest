@@ -194,8 +194,8 @@ function _pfHouseholdRenderSummary(summary) {
       <strong title="${amount == null ? '' : amount.toLocaleString('ko-KR') + '원'}">${_pfHouseholdMoney(amount)}</strong>
       <small>${note}</small></article>`).join('');
   const register = document.getElementById('hhRegisterTotals');
-  if (register) register.textContent = cells.filter((_, i) => i !== 2).map(([label, amount]) =>
-    label + ' ' + _pfHouseholdMoney(amount)).join('   ·   ');
+  if (register) register.innerHTML = cells.filter((_, i) => i !== 2).map(([label, amount]) =>
+    `<span>${label} <b>${_pfHouseholdMoney(amount)}</b></span>`).join('<i aria-hidden="true"> · </i>');
   const basis = document.getElementById('hhBasis');
   const live = PfHousehold.live;
   if (basis) {
@@ -294,7 +294,7 @@ function _pfHouseholdTopOneWealthMarkup(summary, percentile, distribution) {
     <text x="${left - 9}" y="${y(item.amount) + 4}" text-anchor="end" class="pf-hh-chart-axis">${escapeHtml(_pfHouseholdMoney(item.amount).replace('원', ''))}</text>`).join('');
   const ticks = milestones.map(item => `<line x1="${x(item.topShare)}" x2="${x(item.topShare)}" y1="${top}" y2="${bottom}" class="pf-hh-top1-guide" />
     <circle cx="${x(item.topShare)}" cy="${y(item.amount)}" r="3" class="pf-hh-estimated-dot"><title>추정 상위 ${item.topShare}% 경계 ${_pfHouseholdMoney(item.amount)}</title></circle>
-    <text x="${x(item.topShare)}" y="${bottom + 24}" text-anchor="middle" class="pf-hh-chart-axis">상위 ${item.topShare}%</text>`).join('');
+    <text x="${x(item.topShare)}" y="${bottom + 24}" text-anchor="middle" class="pf-hh-chart-axis"><tspan class="pf-hh-axis-prefix">상위 </tspan>${item.topShare}%</text>`).join('');
   const label = actualTopShare <= 0.01 ? '상위 0.01% 이내' : `상위 ${actualTopShare.toFixed(2).replace(/0$/, '')}%`;
   const next = milestones.find(item => item.topShare < actualTopShare - 1e-8);
   const insight = next
@@ -476,13 +476,21 @@ function _pfHouseholdSetDirty() {
   if (status) status.textContent = '저장 전 미리보기';
 }
 
+function _pfHouseholdFocusName(input) {
+  if (!input) return;
+  if (window.matchMedia?.('(max-width: 760px)').matches) {
+    input.closest('.pf-hh-asset-row')?.scrollIntoView({block:'start'});
+  }
+  input.focus();
+}
+
 function pfHouseholdAddAsset() {
   PfHousehold.items.push(_pfHouseholdDefaultItem());
   _pfHouseholdSetDirty();
   _pfHouseholdRenderAssets();
   _pfHouseholdRenderInsights();
   const rows = document.querySelectorAll('#pfHouseholdAssets .pf-hh-asset-row:not(.pf-hh-asset-fixed)');
-  rows[rows.length - 1]?.querySelector('input[aria-label="자산 이름"]')?.focus();
+  _pfHouseholdFocusName(rows[rows.length - 1]?.querySelector('input[aria-label="자산 이름"]'));
 }
 
 function pfHouseholdRemoveAsset(index) {
@@ -835,7 +843,7 @@ async function pfSaveHouseholdAssets() {
     invalid._expanded = true;
     pfHhShow('assets');
     _pfHouseholdRenderAssets();
-    document.querySelectorAll('#pfHouseholdAssets input[aria-label="자산 이름"]')[PfHousehold.items.indexOf(invalid)]?.focus();
+    _pfHouseholdFocusName(document.querySelectorAll('#pfHouseholdAssets input[aria-label="자산 이름"]')[PfHousehold.items.indexOf(invalid)]);
     if (typeof showToast === 'function') showToast('모든 자산의 이름을 입력해 주세요.', 'warning');
     return;
   }

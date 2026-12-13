@@ -160,6 +160,21 @@ function _updateChartRangeLabel(elId, data, startIdx, endIdx) {
   el.innerHTML = `표시 기간 <strong>${escapeHtml(start)} ~ ${escapeHtml(end)}</strong><span>${days.toLocaleString()}일 · ${points.toLocaleString()}개 스냅샷</span>`;
 }
 
+// Keep neighboring axis labels distinct even for small moves in 원 or 억.
+function _pfAxisDigits(step, minimum = 0) {
+  if (!(step > 0)) return minimum;
+  return Math.max(minimum, Math.min(8, Math.ceil(-Math.log10(step))));
+}
+
+function _pfMobileStats(items) {
+  // The two charts use the same 3-column order. Avoid labelling the simple
+  // annualized change a compound return. The mobile chart has no data zoom.
+  const annual = items.find(p => p.role === 'cagr');
+  const year = items.find(p => p.role === 'year');
+  return [items[0], {...year, label:'전년 대비'}, {...annual, label:'연 환산'},
+    ...items.filter(p => p.days && p.days <= 90), ...items.filter(p => p.role === 'range')];
+}
+
 async function renderNavChart(data) {
   const container = document.getElementById('pfNavChart');
   if (!container) return;
@@ -280,7 +295,7 @@ async function renderNavChart(data) {
       axisLabel: {
         color: textColor,
         fontSize: 10,
-        formatter: v => Math.round(v).toLocaleString(),
+        formatter: (v, step) => v.toLocaleString(undefined, {maximumFractionDigits:_pfAxisDigits(step)}),
       },
       splitLine: { lineStyle: { color: gridColor, width: 0.5 } },
     },
@@ -468,7 +483,7 @@ async function renderValueChart(data) {
     yAxis: {
       type: 'value',
       min: valYZero ? 0 : 'dataMin',
-      axisLabel: { formatter: v => sym + (v / div).toFixed(PfStore.currency.unit === 'USD' ? 2 : 0) + unit },
+      axisLabel: { formatter: (v, step) => sym + (v / div).toFixed(_pfAxisDigits(step / div, unit === 'M' ? 2 : 0)) + unit },
     },
     series: [{
       name: '평가금액',
@@ -518,18 +533,18 @@ async function renderValueChart(data) {
     const pct30 = _periodPctByCalendarDays(data, fxValues, 30);
     const pct90 = _periodPctByCalendarDays(data, fxValues, 90);
     const items = [
-      { label: '전일 평가금액', val: fmtVal(_latestFxVal) },
+      { label: mobileChartMode ? '마지막 평가액' : '전일 평가금액', val: fmtVal(_latestFxVal) },
       { label: '최근 7일', val: pct7 !== null ? fmtPct(pct7) : '-', cls: returnClass(pct7), days: 7 },
       { label: '최근 30일', val: pct30 !== null ? fmtPct(pct30) : '-', cls: returnClass(pct30), days: 30 },
       { label: '최근 90일', val: pct90 !== null ? fmtPct(pct90) : '-', cls: returnClass(pct90), days: 90 },
-      { label: '52주 최저', val: fmtVal(min52), days: 365 },
-      { label: '52주 최고', val: fmtVal(max52), days: 365 },
-      { label: 'YoY', val: yoyPct !== null ? fmtPct(yoyPct) : '-', cls: returnClass(yoyPct), days: 365 },
+      { label: '52주 최저', role:'range', val: fmtVal(min52), days: 365 },
+      { label: '52주 최고', role:'range', val: fmtVal(max52), days: 365 },
+      { label: 'YoY', role: 'year', val: yoyPct !== null ? fmtPct(yoyPct) : '-', cls: returnClass(yoyPct), days: 365 },
       // role='cagr' is the hook _updateValueCagrCard() latches onto when
       // the 평가금액 chart dataZoom moves.
       { label: 'CAGR', val: acctReturn !== null ? fmtPct(acctReturn) : '-', cls: returnClass(acctReturn), role: 'cagr' },
     ];
-    const displayItems = mobileChartMode ? items.filter(p => !p.days) : items;
+    const displayItems = mobileChartMode ? _pfMobileStats(items) : items;
     statsEl.innerHTML = displayItems.map(p => {
       const role = p.role ? ` data-role="${p.role}"` : '';
       const zoomable = p.days && !mobileChartMode ? ` js-pf-value-zoom" data-zoom-days="${p.days}" style="cursor:pointer;` : '';
@@ -633,15 +648,15 @@ function renderNavReturns(data) {
     { label: '최근 7일', val: pct7 !== null ? fmtPct(pct7) : '-', cls: returnClass(pct7), days: 7 },
     { label: '최근 30일', val: pct30 !== null ? fmtPct(pct30) : '-', cls: returnClass(pct30), days: 30 },
     { label: '최근 90일', val: pct90 !== null ? fmtPct(pct90) : '-', cls: returnClass(pct90), days: 90 },
-    { label: '52주 최저', val: min52.toFixed(2), days: 365 },
-    { label: '52주 최고', val: max52.toFixed(2), days: 365 },
-    { label: 'YoY', val: yoyPct !== null ? fmtPct(yoyPct) : '-', cls: returnClass(yoyPct), days: 365 },
+    { label: '52주 최저', role:'range', val: min52.toFixed(2), days: 365 },
+    { label: '52주 최고', role:'range', val: max52.toFixed(2), days: 365 },
+    { label: 'YoY', role: 'year', val: yoyPct !== null ? fmtPct(yoyPct) : '-', cls: returnClass(yoyPct), days: 365 },
     // role='cagr' lets _updateNavCagrCard() find this specific card when
     // the NAV chart's dataZoom changes, so the value reflects the visible
     // window instead of the full-history snapshot.
     { label: 'CAGR', val: annualizedPct !== null ? fmtPct(annualizedPct) : '-', cls: returnClass(annualizedPct), role: 'cagr' },
   ];
-  const displayItems = mobileChartMode ? items.filter(p => !p.days) : items;
+  const displayItems = mobileChartMode ? _pfMobileStats(items) : items;
   el.innerHTML = displayItems.map(p => {
     const zoomable = p.days && !mobileChartMode ? ` js-pf-nav-zoom" data-zoom-days="${p.days}" style="cursor:pointer;` : '';
     const role = p.role ? ` data-role="${p.role}"` : '';

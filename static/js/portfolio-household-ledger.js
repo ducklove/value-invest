@@ -7,10 +7,16 @@ const hhDay = day => day.slice(5).replace('-', '.');
 const hhCategory = key => key === 'portfolio' ? '투자계좌' : PfHousehold.categories[key]?.label || key;
 
 function pfHhShow(view) {
+  const changed = PfHousehold.view !== view;
   PfHousehold.view = view;
   document.querySelectorAll('[data-hh-tab]').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.hhTab === view)));
   document.querySelectorAll('[data-hh-view]').forEach(el => { el.hidden = el.dataset.hhView !== view; });
   if (!PfHousehold.loaded) return;
+  // 개요 하단의 ‘결산 보기’와 ‘자산 편집’으로 이동해도 새 화면의 첫 줄을 보여 준다.
+  if (changed && window.matchMedia?.('(max-width: 760px)').matches && window.scrollY) {
+    const tabs = hhNode('pfHouseholdContent').querySelector('.hh-tabs');
+    if (tabs?.getClientRects().length) tabs.scrollIntoView({block:'start'});
+  }
   _pfHouseholdRenderSummary(_pfHouseholdSummaryData());
   if (view === 'monthly') pfHhMonth(PfHousehold.month || PfHousehold.today.slice(0, 7));
   if (view === 'overview' && PfHousehold.days.length) pfHhRange(PfHousehold.span);

@@ -70,6 +70,7 @@
 
     _bindEvents() {
       this._onPointerMove = event => {
+        clearTimeout(this._tapTimer);
         const labels = this._labels();
         if (!labels.length) return;
         const rect = this.canvas.getBoundingClientRect();
@@ -92,6 +93,14 @@
         this.tooltip.style.display = 'none';
         this.draw();
       };
+      // A tap ends with pointerleave before click. Show the selected point again
+      // on click without intercepting a vertical swipe or a pinch gesture.
+      this._onTap = event => {
+        if (event.pointerType !== 'touch' && !event.sourceCapabilities?.firesTouchEvents &&
+            !window.matchMedia?.('(pointer: coarse)').matches) return;
+        this._onPointerMove(event);
+        this._tapTimer = setTimeout(this._onPointerLeave, 3200);
+      };
       this._onRangeInput = () => {
         let start = Number(this.startInput.value);
         let end = Number(this.endInput.value);
@@ -107,6 +116,7 @@
         this.draw();
         this._emit('datazoom');
       };
+      this.canvas.addEventListener('click', this._onTap);
       this.canvas.addEventListener('pointermove', this._onPointerMove);
       this.canvas.addEventListener('pointerleave', this._onPointerLeave);
       this.startInput.addEventListener('input', this._onRangeInput);
@@ -115,6 +125,8 @@
 
     dispose() {
       this.disposed = true;
+      clearTimeout(this._tapTimer);
+      this.canvas.removeEventListener('click', this._onTap);
       this.canvas.removeEventListener('pointermove', this._onPointerMove);
       this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
       this.startInput.removeEventListener('input', this._onRangeInput);
@@ -338,18 +350,24 @@
         ctx.globalAlpha = 1;
         ctx.textAlign = 'right';
         const formatter = this.option.yAxis?.axisLabel?.formatter;
-        const label = typeof formatter === 'function' ? formatter(value) : Math.round(value).toLocaleString();
-        ctx.fillText(label, plot.left - 8, y);
+        const label = typeof formatter === 'function' ? formatter(value, (max - min) / 4) : Math.round(value).toLocaleString();
+        ctx.fillText(label, plot.left - 8, y, plot.left - 10);
       }
 
       const dateFormatter = this.option.xAxis?.axisLabel?.formatter || formatDateLabel;
-      const tickCount = Math.min(6, Math.max(2, Math.floor((plot.right - plot.left) / 50) + 1), endIdx - startIdx + 1);
+      const compact = plot.width <= 600;
+      const shortPeriod = compact && Date.parse(labels[endIdx]) - Date.parse(labels[startIdx]) < 180 * 86400000;
+      const tickCount = Math.min(6, Math.max(2, Math.floor((plot.right - plot.left) / (compact ? 64 : 50)) + 1), endIdx - startIdx + 1);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       for (let i = 0; i < tickCount; i++) {
         const idx = Math.round(startIdx + (i / Math.max(1, tickCount - 1)) * (endIdx - startIdx));
         const x = this._xFor(idx, plot, startIdx, endIdx);
-        ctx.fillText(dateFormatter(labels[idx]), x, plot.bottom + 8);
+        const raw = labels[idx];
+        const date = shortPeriod && dateFormatter === formatDateLabel && /^\d{4}-\d{2}-\d{2}$/.test(raw)
+          ? raw.slice(5).replace('-', '.') : dateFormatter(raw);
+        const half = ctx.measureText(date).width / 2 + 2;
+        ctx.fillText(date, Math.max(half, Math.min(x, plot.width - half)), plot.bottom + 8);
       }
 
       const stackNames = Array.from(new Set(seriesList.map(series => series.stack).filter(Boolean)));

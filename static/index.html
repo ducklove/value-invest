@@ -362,6 +362,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       <button type="button" class="pf-phone-btn" id="pfFindToggle" aria-label="보유 종목 검색" aria-expanded="false" aria-controls="pfSearchBar" onclick="pfPhoneSearch()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
       </button>
+      <button id="pfDeepHelp" type="button" aria-haspopup="dialog" aria-controls="pfDeepGuide" onclick="document.getElementById('pfDeepGuide').showModal()">읽는 법</button>
       <button class="pf-simple-toggle" id="pfSimpleToggle" type="button" aria-pressed="false" onclick="pfToggleSimpleMode()" title="모바일 간편 보기">간편</button>
       <button type="button" class="pf-phone-btn" id="pfToolsToggle" aria-label="포트폴리오 도구" aria-controls="pfPhoneTools" aria-expanded="false" onclick="pfPhoneToolsOpen()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h.2M12 12h.2M20 12h.2" stroke-width="3.6"/></svg>
@@ -486,6 +487,21 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
     </div><!-- /pfHoldingsTab -->
 
     <div id="pfPerformanceTab" style="display:none;">
+      <dialog id="pfDeepGuide" aria-labelledby="pfDeepGuideTitle">
+        <form method="dialog"><h3 id="pfDeepGuideTitle">심층 분석 읽는 법</h3><button class="pf-mini-btn">닫기</button></form>
+        <div>
+          <h4>성과와 평가금액</h4>
+          <p>위쪽 요약은 최신 평가액입니다. 아래 차트는 표시 기간에 저장된 기록을 사용합니다. 차트의 선을 누르면 해당 날짜의 값을 볼 수 있습니다.</p>
+          <p>투자 성과는 분배금을 재투자한 기준가(NAV)로 비교합니다. 실제 NAV는 분배 시 낮아집니다. 평가금액의 증감에는 입출금도 들어갑니다.</p>
+          <p>최근 수치는 마지막 기록에서 해당 일수만큼 거슬러 올라간 날이나 그 직전 기록과 비교합니다. 기록이 부족하면 ‘–’로 표시합니다. 연 환산은 전체 기간의 변화율을 경과 연수로 나눈 값입니다. 일반 보기에서는 최근 52주 범위 안에 있는 기록의 최저·최고값도 확인할 수 있습니다.</p>
+          <h4>구성과 위험</h4>
+          <p>X-Ray에서 여러 종목에 겹쳐 있는 투자 대상을 확인하고, 그룹 비중과 리밸런싱에서 목표 비중과의 차이를 살펴보세요.</p>
+          <h4>손익과 현금</h4>
+          <p>수익 분해에서 가격·환율·배당과 입출금을 나누어 봅니다. 설명할 근거가 부족한 금액은 미분류로 남습니다.</p>
+          <h4>기록과 리포트</h4>
+          <p>기간 보고서와 투자 일지를 함께 보면 매매 전 판단과 이후 결과를 비교할 수 있습니다.</p>
+        </div>
+      </dialog>
       <div class="pf-deep-head">
         <div class="pf-deep-title">
           <h2>심층 분석</h2>
@@ -501,31 +517,39 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       <nav class="pf-deep-anchors" aria-label="심층 분석 섹션 바로가기">
         <div class="pf-deep-nav-group" data-section="pfDeepPerformance">
           <a class="pf-deep-nav-section" href="#pfDeepPerformance">성과</a>
-          <a class="pf-deep-anchor-link" href="#pfNavWrap">NAV</a>
-          <a class="pf-deep-anchor-link" href="#pfRiskWrap">리스크</a>
-          <a class="pf-deep-anchor-link" href="#pfPeriodPerformanceWrap">연간실적</a>
-          <a class="pf-deep-anchor-link" href="#pfValueWrap">평가금액</a>
-          <a class="pf-deep-anchor-link" href="#pfGhostWrap">유령 비교</a>
+          <div class="pf-deep-links">
+            <a class="pf-deep-anchor-link" href="#pfNavWrap">NAV</a>
+            <a class="pf-deep-anchor-link" href="#pfRiskWrap">리스크</a>
+            <a class="pf-deep-anchor-link" href="#pfPeriodPerformanceWrap">연간실적</a>
+            <a class="pf-deep-anchor-link" href="#pfValueWrap">평가금액</a>
+            <a class="pf-deep-anchor-link" href="#pfGhostWrap">유령 비교</a>
+          </div>
         </div>
         <div class="pf-deep-nav-group" data-section="pfDeepExposure">
           <a class="pf-deep-nav-section" href="#pfDeepExposure">구성·위험</a>
-          <a class="pf-deep-anchor-link" href="#pfExposureWrap">X-Ray</a>
-          <a class="pf-deep-anchor-link" href="#pfGroupWeightWrap">그룹비중</a>
-          <a class="pf-deep-anchor-link" href="#pfRebalanceWrap">리밸런싱</a>
+          <div class="pf-deep-links">
+            <a class="pf-deep-anchor-link" href="#pfExposureWrap">X-Ray</a>
+            <a class="pf-deep-anchor-link" href="#pfGroupWeightWrap">그룹비중</a>
+            <a class="pf-deep-anchor-link" href="#pfRebalanceWrap">리밸런싱</a>
+          </div>
         </div>
         <div class="pf-deep-nav-group" data-section="pfDeepIncome">
           <a class="pf-deep-nav-section" href="#pfDeepIncome">손익·현금</a>
-          <a class="pf-deep-anchor-link" href="#pfAttributionWrap">수익 분해</a>
-          <a class="pf-deep-anchor-link" href="#pfTaxWrap">세금</a>
-          <a class="pf-deep-anchor-link" href="#pfDivCalWrap">배당</a>
-          <a class="pf-deep-anchor-link" href="#pfCashflowWrap">현금흐름</a>
+          <div class="pf-deep-links">
+            <a class="pf-deep-anchor-link" href="#pfAttributionWrap">수익 분해</a>
+            <a class="pf-deep-anchor-link" href="#pfTaxWrap">세금</a>
+            <a class="pf-deep-anchor-link" href="#pfDivCalWrap">배당</a>
+            <a class="pf-deep-anchor-link" href="#pfCashflowWrap">현금흐름</a>
+          </div>
         </div>
         <div class="pf-deep-nav-group" data-section="pfDeepRecords">
           <a class="pf-deep-nav-section" href="#pfDeepRecords">기록·리포트</a>
-          <a class="pf-deep-anchor-link" href="#pfPeriodReportWrap">보고서</a>
-          <a class="pf-deep-anchor-link" href="#pfThesisWrap">투자 논거</a>
-          <a class="pf-deep-anchor-link" href="#pfJournalWrap">일지</a>
-          <a class="pf-deep-anchor-link" href="#pfAiWrap">AI</a>
+          <div class="pf-deep-links">
+            <a class="pf-deep-anchor-link" href="#pfPeriodReportWrap">보고서</a>
+            <a class="pf-deep-anchor-link" href="#pfThesisWrap">투자 논거</a>
+            <a class="pf-deep-anchor-link" href="#pfJournalWrap">일지</a>
+            <a class="pf-deep-anchor-link" href="#pfAiWrap">AI</a>
+          </div>
         </div>
       </nav>
 
@@ -777,11 +801,11 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       <header class="hh-header">
         <div class="hh-title">
           <h2>우리 집 자산</h2>
-          <button type="button" class="hh-text" onclick="pfHhHelp()" title="자산 집계와 결산 계산법">이용 안내</button>
+          <button type="button" class="hh-text" onclick="pfHhHelp()" title="자산 집계와 결산 계산법" aria-label="자산 통합관리 이용 안내"><span>이용 안내</span></button>
         </div>
         <div class="pf-hh-hero-actions">
           <span id="pfHouseholdSaveStatus" class="pf-hh-save-status" role="status"></span>
-          <button class="pf-hh-secondary-btn" id="hhRefresh" type="button" onclick="pfHhRefresh()" title="전체 계좌 평가와 저장된 정보를 다시 조회합니다">새로고침</button>
+          <button class="pf-hh-secondary-btn" id="hhRefresh" type="button" onclick="pfHhRefresh()" title="전체 계좌 평가와 저장된 정보를 다시 조회합니다" aria-label="새로고침"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.5M20 5v6h-6"/></svg><span>새로고침</span></button>
           <button class="pf-hh-primary-btn" id="pfHouseholdSaveBtn" type="button" onclick="pfSaveHouseholdAssets()" disabled>전체 저장</button>
         </div>
       </header>

@@ -221,8 +221,22 @@ function pfSyncPhoneControls(mobile) {
     target.insertBefore(quick, document.getElementById(mobile ? 'pfRolloverOpen' : 'pfFindToggle'));
     pfPhoneToolsOpen(false);
   }
+  // 휴대폰에서는 자산 편집 중에도 저장 버튼과 도움말을 탭 오른쪽에 둔다.
+  const household = document.getElementById('pfHouseholdTab');
+  const actions = document.querySelector('#portfolioView .hh-header');
+  const bar = document.querySelector('#portfolioView .pf-tab-bar');
+  const phone = mobile && window.matchMedia('(max-width: 760px)').matches;
+  if (household && actions && bar && actions.parentElement !== (phone ? bar : household)) {
+    const status = document.getElementById('pfHouseholdSaveStatus');
+    if (phone) {
+      household.prepend(status);
+      bar.append(actions);
+    } else {
+      actions.querySelector('.pf-hh-hero-actions').prepend(status);
+      household.prepend(actions);
+    }
+  }
   const tab = document.getElementById('pfHoldingsTab');
-
   if (mobile && document.getElementById('pfSearchInput')?.value) {
     tab.classList.add('pf-find-open');
     document.getElementById('pfFindToggle').setAttribute('aria-expanded','true');
