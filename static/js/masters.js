@@ -100,7 +100,8 @@ function _renderMastersCards() {
       _mastersSelectMaster(btn.dataset.strategy);
       const detail = document.getElementById('mastersDetail');
       if (detail && typeof detail.scrollIntoView === 'function') {
-        detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const phone = window.matchMedia?.('(max-width: 760px)').matches;
+        detail.scrollIntoView(phone ? { block: 'start' } : { behavior: 'smooth', block: 'nearest' });
       }
     });
   });

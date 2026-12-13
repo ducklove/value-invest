@@ -300,6 +300,15 @@ function _renderCoverage() {
   // 실제 렌더된 카드 수로 열 수를 정한다 — DR sanity 가드로 일부가 숨겨질 수
   // 있어 _currentDr.length 가 아니라 DOM 의 실제 .valuation-card 수를 센다.
   el.dataset.count = String(el.querySelectorAll('.valuation-card').length);
+  // 마우스가 없는 화면에서도 현재/예상 배수의 실제 산출 기간과 누락 사유를 읽을 수 있다.
+  const notes = document.getElementById('valuationBasisNotes');
+  if (notes) {
+    notes.replaceChildren(...Array.from(el.querySelectorAll('div.valuation-card[title]'), card => {
+      const note = document.createElement('p');
+      note.textContent = card.querySelector('.valuation-label').textContent + ' · ' + card.title;
+      return note;
+    }));
+  }
   // 외부 도구 신호(_currentStockLinks)가 바뀌면 헤더의 '연결 도구' 칩도 같이 맞춘다.
   renderAnalysisToolLinks();
 }

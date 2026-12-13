@@ -696,7 +696,29 @@ def _render_admin_portfolio_page(user: dict, items: list[dict], *, actor: dict) 
     .num {{ text-align:right; font-variant-numeric:tabular-nums; }}
     .empty {{ text-align:center; color:var(--muted); padding:28px; }}
     a {{ color:var(--accent); text-decoration:none; font-weight:700; }}
-    @media (max-width:720px) {{ main {{ width:calc(100% - 20px); padding-top:16px; }} header,.summary {{ display:block; }} .metric {{ margin-bottom:8px; }} table {{ display:block; overflow:auto; }} }}
+    @media (max-width:760px) {{
+      main {{ width:calc(100% - 24px); padding:16px 0; overflow-wrap:anywhere; }}
+      header {{ display:grid; gap:8px; margin-bottom:12px; }}
+      h1 {{ font-size:20px; }}
+      .sub {{ line-height:1.5; }}
+      .summary {{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:10px; }}
+      .metric {{ padding:10px 12px; }}
+      .metric:nth-child(2) {{ order:-1; grid-column:1/-1; }}
+      .metric:not(:nth-child(2)) strong {{ font-size:15px; }}
+      table,tbody {{ display:block; }}
+      thead {{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }}
+      tbody tr {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; padding:12px; }}
+      tbody tr + tr {{ border-top:1px solid var(--line); }}
+      td {{ padding:0; border:0; }}
+      td:nth-child(2) {{ text-align:right; color:var(--muted); }}
+      td:nth-child(3) {{ text-align:left; }}
+      td:nth-child(3)::before,td:nth-child(4)::before,td:last-child:not(.empty) {{ display:block; font-size:12px; color:var(--muted); }}
+      td:nth-child(3)::before {{ content:"수량"; }}
+      td:nth-child(4)::before {{ content:"평균단가"; }}
+      td:nth-child(5)::before {{ content:"등록일 "; }}
+      td:last-child {{ grid-column:1/-1; }}
+      a {{ display:inline-flex; align-items:center; min-height:44px; }}
+    }}
   </style>
 </head>
 <body>

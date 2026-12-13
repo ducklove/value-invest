@@ -137,12 +137,20 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
     <!-- 생태계 도구 전환(▾) — 레지스트리(config/ecosystem.json)에서 만든 팝오버만 쓰는 variant="menu".
          데스크톱은 테마 토글 옆, 모바일은 슬림 헤더 안에서 바텀시트로 열린다. -->
     <vc-shell tool="value-invest" variant="menu" class="hub-tool-switch"></vc-shell>
-    <button class="theme-toggle" onclick="toggleTheme()" title="테마 전환" aria-label="테마 전환">🌓</button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="테마 전환" aria-label="테마 전환"><span class="theme-glyph">🌓</span><svg class="phone-only" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
   </div>
 
   <div id="investingView">
+    <nav class="phone-sections" aria-label="투자정보 바로가기">
+        <button type="button" data-jump=".md-header">시장</button>
+        <button type="button" data-jump="#marketMovers">랭킹</button>
+        <button type="button" data-jump="#marketNews">뉴스</button>
+        <button type="button" data-jump="#dailyMarketSection">시황</button>
+        <button type="button" data-jump="#econCalSection">일정</button>
+      </nav>
     <section class="market-dashboard-section">
       <div class="md-header">
+        <h2 class="phone-only">시장 현황</h2>
         <button class="md-refresh" id="marketDashboardRefreshBtn" type="button" onclick="loadInvestingDashboard(true)">새로고침</button>
       </div>
       <div class="md-grid" id="marketDashboard">
@@ -190,9 +198,20 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
     <!-- ARIA 1.2 combobox 패턴 — aria-expanded/aria-activedescendant 상태는 search.js 가 동기화 -->
     <input class="search-input" id="searchInput" placeholder="종목명 또는 종목코드 입력 (예: 삼성전자, 005930)" autocomplete="off"
            role="combobox" aria-expanded="false" aria-controls="dropdown" aria-autocomplete="list" aria-haspopup="listbox" aria-label="종목 검색">
+    <button type="button" id="phoneHistory" class="phone-only" aria-label="최근 검색과 관심 목록" aria-controls="phoneSearchList" aria-expanded="false" onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">
+      <svg aria-hidden="true" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 5v5h5M12 7v5l4 2"/></svg>
+    </button>
     <div class="dropdown" id="dropdown" role="listbox" aria-label="종목 검색 결과"></div>
   </div>
 
+  <section class="phone-only" id="phoneSearchList" aria-label="분석 종목 목록"></section>
+  <nav class="phone-sections" aria-label="종목분석 바로가기">
+        <button type="button" data-jump="#companyInfo">개요</button>
+        <button type="button" data-jump="#stockTimelinePanel">소식</button>
+        <button type="button" data-jump="#weeklySectionRow, #annualSectionTitle">차트</button>
+        <button type="button" data-jump="#filingReviewSection">공시</button>
+        <button type="button" data-jump="#reportsSection">리포트</button>
+      </nav>
   <div class="company-info" id="companyInfo">
     <div class="header-row">
       <h2 id="companyName"></h2>
@@ -202,6 +221,12 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
         <span class="quote-date" id="quoteDate"></span>
       </div>
     </div>
+    <details class="phone-only valuation-guide">
+      <summary>지표 기준</summary>
+      <div id="valuationBasisNotes"></div>
+      <p>배당수익률은 최근 365일 주당배당금을 현재가로 나눕니다. 이력이 없으면 최근 양수인 연간 배당금을 씁니다.</p>
+      <p>목표가는 90일 이내 증권사 리포트 중 최근 목표가 최대 5개의 평균입니다.</p>
+    </details>
     <div class="meta" id="companyMeta"></div>
     <!-- ?from=<도구> 돌아가기 칩 + 이 종목을 받는 연결 도구 칩 (analysis-valuation.js renderAnalysisToolLinks) -->
     <div class="analysis-eco-links" id="analysisEcoLinks" hidden></div>
@@ -992,42 +1017,56 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       </div>
       <div class="lab-grid">
         <a class="lab-card" href="/opportunities" onclick="event.preventDefault(); switchView('opportunities');">
+          <svg class="phone-only lab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18v-4h3v4zM11 18V9h3v9zM18 18V4h3v14z"/></svg>
+          <span class="phone-only lab-purpose">우선주·지주사 등 신호별 후보 순위</span>
           <span class="lab-pill">교차 도구 · 입력 없음</span>
           <h3>기회 보드</h3>
           <p>우선주·지주사·스팩·자사주 신호를 같은 점수로 모아 보유 여부와 무관하게 순위를 매깁니다. 후보마다 거래대금과 기준일을 함께 보여 줍니다.</p>
           <strong>열기 →</strong>
         </a>
         <a class="lab-card" href="/quant" onclick="event.preventDefault(); switchView('quant');">
+          <svg class="phone-only lab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
+          <span class="phone-only lab-purpose">현선물 감시와 가상 운용, 전략 검증</span>
           <span class="lab-pill">전략 연구 · 신호 관찰</span>
           <h3>퀀트 운용실</h3>
           <p>보통주·우선주 교체 전략을 동일 조건의 비교전략과 검증하고, 고정한 전략의 일별 신호를 관찰합니다.</p>
           <strong>열기 →</strong>
         </a>
         <a class="lab-card" href="/screener" onclick="event.preventDefault(); switchView('screener');">
+          <svg class="phone-only lab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+          <span class="phone-only lab-purpose">실적 추세와 투자 지표로 종목 찾기</span>
           <span class="lab-pill">유니버스 스캔</span>
           <h3>밸류 스크리너</h3>
           <p>P/E·P/B·ROE·배당수익률에 더해 턴어라운드·배당 증가 같은 연도별 추세 조건으로 KOSPI/KOSDAQ 전 종목을 거르고, 관심종목으로 모아 둡니다.</p>
           <strong>열기 →</strong>
         </a>
         <a class="lab-card" href="/nps" onclick="event.preventDefault(); switchView('nps');">
+          <svg class="phone-only lab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9zM15 3v6h6a9 9 0 0 0-6-6Z"/></svg>
+          <span class="phone-only lab-purpose">국내 보유 종목과 자산배분 목표</span>
           <span class="lab-pill">외부 연동</span>
           <h3>국민연금 포트폴리오</h3>
           <p>국민연금 국내주식 보유 종목과 자산배분 목표 비중을 별도 대시보드(nps-tracker)에서 확인합니다.</p>
           <strong>열기 →</strong>
         </a>
         <a class="lab-card" href="/bonds" onclick="event.preventDefault(); switchView('bonds');">
+          <svg class="phone-only lab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M6 16l5-6 4 3 6-8"/></svg>
+          <span class="phone-only lab-purpose">국채·환율·회사채 발행과 금리 추이</span>
           <span class="lab-pill">외부 연동</span>
           <h3>채권·금리</h3>
           <p>전 세계 국채 커브·기준금리·환율과 등급별 회사채 스프레드·최근 발행을 별도 대시보드(bond-mate)에서 확인합니다.</p>
           <strong>열기 →</strong>
         </a>
         <a class="lab-card" href="/insights" onclick="event.preventDefault(); switchView('insights');">
+          <svg class="phone-only lab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 4l4 4M9 15l1-4 9-9 3 3-9 9z"/></svg>
+          <span class="phone-only lab-purpose">전략 실험 결과와 투자 메모 기록</span>
           <span class="lab-pill">기록 보존 · 실험</span>
           <h3>인사이트 보드</h3>
           <p>외부 실험 결과와 수동 메모를 남기는 기록장입니다. 향후 포트폴리오/종목 분석 맥락으로 흡수할 예정입니다.</p>
           <strong>열기 →</strong>
         </a>
         <a class="lab-card" href="/masters" onclick="event.preventDefault(); switchView('masters');">
+          <svg class="phone-only lab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/></svg>
+          <span class="phone-only lab-purpose">투자 철학 비교와 자산배분 시뮬레이션</span>
           <span class="lab-pill">교육 · 참고용</span>
           <h3>투자 대가의 전략</h3>
           <p>버핏·그레이엄·린치·달리오 등 대표 투자 철학을 비교하고, 내 성향에 맞춘 참고용 자산배분을 시뮬레이션합니다.</p>
@@ -1077,11 +1116,18 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
 
   <div id="quantView" style="display:none;">
     <div class="quant-page">
+      <div class="phone-only lab-inline-banner"><a href="/labs" onclick="event.preventDefault(); switchView('labs');">도구로 돌아가기</a></div>
       <header class="quant-header">
         <div><span class="lab-eyebrow">상대가치 연구</span><h2>퀀트 운용실</h2>
           <p>종목별 근월물 하나를 순회하고, 최종거래일 2거래일 전부터 차월물의 양쪽 호가를 감시합니다.</p></div>
         <span class="quant-mode">연구 · 실주문 비활성</span>
       </header>
+      <nav class="phone-sections" aria-label="퀀트 운용실 바로가기">
+        <button type="button" data-jump="#quantScanner">시장 감시</button>
+        <button type="button" data-jump="#paperPanel">가상 운용</button>
+        <button type="button" data-jump=".scanner-toolbar">종목 검색</button>
+        <button type="button" data-jump="#quantResearchTools">전략 연구</button>
+      </nav>
       <section id="quantScanner" class="quant-panel" aria-label="현선물 시장 감시"></section>
       <details id="quantResearchTools"><summary>전략 연구·가정 시뮬레이션</summary>
       <div id="quantHealth" class="quant-notice" role="status" aria-live="polite">데이터 상태를 확인하는 중입니다.</div>
@@ -1130,6 +1176,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
         외부 백테스트, 전략 실험, 수동 검증 결과를 짧은 해석과 함께 기록합니다.
         아직 포트폴리오/종목 분석과 깊게 연결된 기능은 아니므로, 보조 기록장으로만 사용하세요.
       </div>
+      <button type="button" id="phoneCompose" class="phone-only" aria-expanded="false" aria-controls="insightCompose" onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">인사이트 작성</button>
       <div class="insight-board-compose" id="insightCompose"></div>
       <div class="insight-board-list" id="insightPostList">
         <div class="insight-board-empty">불러오는 중...</div>
@@ -1149,14 +1196,20 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
         <p>KOSPI·KOSDAQ 전 종목을 대상으로 합니다. 히스토리 조건은 누르면 바로 걸리고, 결과 표는 열 제목을 눌러 정렬합니다.</p>
       </div>
       <div class="screener-coverage" id="screenerCoverage" aria-live="polite"></div>
-      <section class="screener-panel" aria-labelledby="screenerConditionsTitle">
+      <nav class="phone-sections" aria-label="밸류 스크리너 바로가기">
+        <button type="button" data-jump="#screenHistory">실적·배당</button>
+        <button type="button" data-jump="#screenRanges">수치 조건</button>
+        <button type="button" data-jump=".screener-controls">검색 결과</button>
+      </nav>
+      <section class="screener-panel" aria-labelledby="screenerConditionsTitle" id="screenHistory">
         <div class="screener-panel-head">
           <h3 id="screenerConditionsTitle">히스토리 조건</h3>
+          <button class="phone-only" id="screenHelp" type="button" aria-expanded="false" aria-controls="screenerConditions" onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">조건 설명</button>
           <span>연간 사업보고서 기준 · 여러 개를 고르면 모두 만족하는 종목만 남습니다</span>
         </div>
         <div class="screener-conditions" id="screenerConditions"></div>
       </section>
-      <section class="screener-panel" aria-labelledby="screenerFiltersTitle">
+      <section class="screener-panel" aria-labelledby="screenerFiltersTitle" id="screenRanges">
         <div class="screener-panel-head">
           <h3 id="screenerFiltersTitle">수치 조건</h3>
           <span>최소·최대 중 필요한 칸만 채우세요 · 값이 없는 종목은 그 조건에서 빠집니다</span>
@@ -1185,20 +1238,26 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       </div>
       <h2>투자 대가의 전략</h2>
       <div class="masters-disclaimer" id="mastersDisclaimer" aria-live="polite"></div>
+      <nav class="phone-sections" aria-label="투자 대가의 전략 바로가기">
+        <button type="button" data-jump="#mastersCards">전략</button>
+        <button type="button" data-jump="#compareTitle">비교</button>
+        <button type="button" data-jump="#simulateTitle">모의 배분</button>
+        <button type="button" data-jump="#reviewTitle">내 진단</button>
+      </nav>
       <div class="masters-cards" id="mastersCards">
         <div class="masters-empty">전략 카탈로그를 불러오는 중...</div>
       </div>
       <div class="masters-detail" id="mastersDetail"></div>
-      <h3 class="masters-section-title">전략 한눈 비교</h3>
+      <h3 class="masters-section-title" id="compareTitle">전략 한눈 비교</h3>
       <div class="masters-compare" id="mastersCompare"></div>
-      <h3 class="masters-section-title">내 성향으로 시뮬레이션</h3>
+      <h3 class="masters-section-title" id="simulateTitle">내 성향으로 시뮬레이션</h3>
       <div class="masters-sim" id="mastersSim">
         <div class="masters-sim-form" id="mastersSimForm"></div>
         <div class="masters-sim-results" id="mastersSimResults">
           <div class="masters-empty">대가와 성향을 고르고 '시뮬레이션'을 누르면 상품(ETF) 단위 참고용 포트폴리오가 표시됩니다.</div>
         </div>
       </div>
-      <h3 class="masters-section-title">대가의 시선으로 내 포트폴리오 진단</h3>
+      <h3 class="masters-section-title" id="reviewTitle">대가의 시선으로 내 포트폴리오 진단</h3>
       <div class="masters-review" id="mastersReview">
         <div class="masters-review-controls" id="mastersReviewControls"></div>
         <div class="masters-review-result" id="mastersReviewResult"></div>
@@ -1235,6 +1294,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
   <div class="profile-modal">
     <div class="profile-modal-header">
       <h3 id="profileModalTitle">프로필</h3>
+      <button class="phone-only phone-signout" type="button" onclick="logout()">로그아웃</button>
       <button class="profile-modal-close" type="button" onclick="closeProfileModal()" aria-label="닫기">&times;</button>
     </div>
     <div class="profile-modal-body">
@@ -1319,7 +1379,13 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       <button class="pf-modal-close" type="button" onclick="pfCloseAlerts()" aria-label="닫기">&times;</button>
     </div>
     <div class="pf-modal-body pf-alerts-body">
-      <section class="pf-alert-section">
+      <nav class="phone-sections" aria-label="알림 설정 바로가기">
+        <button type="button" data-jump="#phoneChannels">채널</button>
+        <button type="button" data-jump="#phoneQuiet">시간·체결</button>
+        <button type="button" data-jump="#phoneRules">알림 규칙</button>
+        <button type="button" data-jump="#phoneEconomic">경제지표</button>
+      </nav>
+      <section class="pf-alert-section" id="phoneChannels">
         <h4>알림 채널
           <button class="pf-alert-help-toggle" type="button" onclick="pfAlertsToggleHelp()" aria-expanded="false" aria-controls="pfAlertHelp">연결 방법 ▾</button>
         </h4>
@@ -1347,7 +1413,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
         </div>
         <div class="pf-alert-channels" id="pfAlertChannels">상태 확인 중…</div>
       </section>
-      <section class="pf-alert-section">
+      <section class="pf-alert-section" id="phoneQuiet">
         <h4>알림을 보내지 않을 시간</h4>
         <div id="pfAlertQuietHours">설정 확인 중…</div>
       </section>
@@ -1355,7 +1421,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
         <h4>체결 알림 팝업</h4>
         <div id="pfAlertTradeToasts" class="pf-alert-trade-toasts">설정 확인 중…</div>
       </section>
-      <section class="pf-alert-section">
+      <section class="pf-alert-section" id="phoneRules">
         <h4>알림 규칙</h4>
         <div class="pf-alert-form" id="pfAlertForm"></div>
         <div class="pf-alert-list" id="pfAlertList"></div>
@@ -1363,7 +1429,7 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
       <!-- 경제캘린더 결과 알림은 이벤트 id만 저장돼(제목/일자 비정규화 없음) 여기서
            전체를 나열하지 않고, 이미 완성된 체크박스 UI가 있는 캘린더 섹션으로
            바로가기만 제공한다(UX 감사 P2⑧ "원 화면 바로가기"). -->
-      <section class="pf-alert-section">
+      <section class="pf-alert-section" id="phoneEconomic">
         <h4>경제지표 결과 알림</h4>
         <div class="pf-alert-calendar-summary" id="pfAlertCalendarSummary">확인 중…</div>
       </section>
@@ -1593,6 +1659,11 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
 <script type="application/x-feature-script" data-feature="rollover" data-src="./js/portfolio-rollover.js"></script>
 <dialog id="pfOrderDialog" class="pf-trade-dialog pf-order-dialog is-buy" aria-labelledby="pfOrderTitle">
   <div class="pf-trade-header"><h2 id="pfOrderTitle">주문</h2><button type="button" id="pfOrderClose" aria-label="주문 창 닫기">×</button></div>
+  <nav class="pf-order-jumps" aria-label="주문 창 바로가기">
+    <button type="button" data-order-jump="account">계좌·호가</button>
+    <button type="button" data-order-jump="form">주문 입력</button>
+    <button type="button" data-order-jump="today">주문 현황</button>
+  </nav>
   <p class="pf-order-account"><span id="pfOrderCode" class="pf-order-code"></span><label>계좌 <select id="pfOrderAccount"></select></label><span id="pfOrderEnv"></span></p>
   <p id="pfOrderStatus" class="pf-order-status" role="status" aria-live="polite"></p>
   <div class="pf-order-body">

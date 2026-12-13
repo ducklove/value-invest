@@ -4530,3 +4530,71 @@ body.pf-memo-col-visible:not(.pf-mobile-simple) .pf-memo-badge { display: none !
   .pf-switch-leg-row { grid-template-columns:auto minmax(0, 1fr); }
   .pf-switch-leg-text { grid-column:1 / -1; text-align:left; }
 }
+
+/* 계좌·매매·주문 공통. 스팩 주문 페이지에서도 같은 대화상자와 스타일을 쓴다. */
+.pf-order-jumps { display: none; }
+@media (max-width: 760px) {
+  html:has(dialog[open]) { overflow: hidden; }
+  .pf-trade-dialog, .pf-cash-review-dialog {
+    width: min(580px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 20px);
+    padding: 0 13px max(16px, env(safe-area-inset-bottom)); border-radius: 16px;
+    overscroll-behavior: contain; scroll-padding-top: 56px; font-size: 14px;
+  }
+  .pf-trade-dialog .pf-trade-header {
+    position: sticky; top: 0; z-index: 5; padding: 3px 6px 3px 13px;
+    margin: 0 -13px 10px; border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  .pf-trade-header h2 { font-size: 17px; }
+  .pf-trade-fields { margin: 12px 0; gap: 10px; }
+  .pf-trade-fields input, .pf-trade-fields select { margin-top: 4px; padding: 8px; }
+  .pf-trade-dialog :is(input:not([type=checkbox],[type=radio]),select,textarea), .pf-modal :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+    font-size: 16px; min-width: 0; max-width: 100%;
+  }
+  .pf-trade-dialog :is(label, fieldset, form) { min-width: 0; }
+  .pf-activity-dialog, .pf-cash-review-dialog { padding-top: 14px; }
+  .pf-cash-review-dialog > p, .pf-activity-dialog > p { margin: 8px 0; line-height: 1.55; }
+  .pf-cash-review-dialog > h2, .pf-activity-dialog > h2 { margin-bottom: 5px; font-size: 18px; }
+  #pfActivityTotals:empty { padding: 0; }
+  #pfActivityImport { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  #pfActivityImport input { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 5px; }
+  #pfActivityImport button { grid-column: 1 / -1; }
+  .pf-cash-review-notice { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 32px); }
+  .pf-trade-preview:not(:empty) { margin: 10px 0; padding: 10px; }
+  .pf-accounts-dialog > :is(p,div,form):not(.pf-trade-header) { margin: 10px 0; }
+  .pf-accounts-dialog > p { line-height: 1.55; font-size: 13px; }
+  #pfCashReviewsOpen { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--sidebar-bg); color: var(--primary); min-height: 38px; }
+  .pf-account-create { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; font-size: 13px; }
+  .pf-account-create button { grid-column: 1/-1; min-height: 41px; background: var(--primary); color: white; font-weight: 650; }
+  .pf-account-card { padding: 12px; overflow-wrap: anywhere; }
+  .pf-account-actions { gap: 6px; margin: 8px 0 0; }
+  .pf-account-actions button { min-height: 38px; font-size: 13px; }
+  .pf-account-preview { max-height: none; }
+  .pf-order-dialog { scroll-padding-top: 101px; }
+  .pf-order-dialog .pf-trade-header { margin-bottom: 0; }
+  .pf-order-jumps { position: sticky; top: 51px; z-index: 4; display: flex; gap: 5px; padding: 5px 0; background: var(--surface); }
+  .pf-order-jumps button { flex: 1; min-height: 38px; border-radius: 8px; border: none; background: var(--surface-muted); color: var(--primary); font-size: 13px; font-weight: 650; }
+  .pf-order-body { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .pf-order-account label, .pf-order-book, .pf-order-form { min-width: 0; max-width: 100%; }
+  .pf-order-input, .pf-order-mode-panel, .pf-order-fields { grid-template-columns: minmax(0,1fr); }
+  .pf-order-stepper { min-width: 0; }
+  .pf-order-stepper input { width: 0; }
+  .pf-order-book-table th:nth-child(2) { width: 40%; }
+  .pf-order-level button { min-height: 34px; }
+  .pf-order-level small { display: inline-block; margin-left: 4px; }
+  .pf-order-size-num { overflow-wrap: anywhere; }
+  .pf-trade-dialog .pf-trade-header button:focus-visible { outline-offset: -3px; }
+  .pf-order-book-table td { padding: 0 3px; }
+  .pf-order-today { overflow-x: auto; }
+  .pf-order-modes button { min-height: 41px; }
+  .pf-modal-overlay .pf-modal { min-width: 0; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); display: flex; flex-direction: column; border-radius: 16px; }
+  .pf-modal-header { padding: 5px 8px 5px 13px; gap: 6px; }
+  .pf-modal-header h3 { overflow-wrap: anywhere; }
+  .pf-modal-close { flex: 0 0 41px; min-height: 41px; }
+  .pf-modal .pf-modal-body { min-height: 0; max-height: none; overscroll-behavior: contain; padding: 10px 12px; }
+  .pf-modal .pf-alerts-body { padding-top: 0; }
+  .pf-alerts-body .phone-sections { margin: 1px 1px 8px; }
+  .pf-alerts-body :is(.pf-mini-btn, .pf-alert-btn, .pf-alert-help-toggle) { min-height: 35px; }
+  .pf-alert-briefing-card textarea { max-width: 100%; }
+  .pf-modal-footer { flex-wrap: wrap; padding: 10px 12px; }
+  .pf-grp-table-wrap { max-width: 100%; }
+}

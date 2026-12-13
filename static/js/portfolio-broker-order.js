@@ -753,6 +753,17 @@ _pfOrdEl('Form').addEventListener('input', event => {
 _pfOrdEl('Max').addEventListener('click', pfOrderLoadCapacity);
 _pfOrdEl('Submit').addEventListener('click', pfOrderSubmit);
 _pfOrdEl('Dialog').addEventListener('click', event => {
+  const jump = event.target.closest('[data-order-jump]');
+  if (jump) {
+    const dialog = _pfOrdEl('Dialog');
+    const section = jump.dataset.orderJump;
+    if (section === 'account') dialog.scrollTop = 0;
+    else {
+      const target = section === 'form' ? _pfOrdEl('Form') : dialog.querySelector('.pf-order-today:not([hidden])');
+      target?.scrollIntoView({ block: 'start' });
+    }
+    return;
+  }
   const mode = event.target.closest('[data-order-mode]');
   if (mode) { pfOrderSetMode(mode.dataset.orderMode); return; }
   const side = event.target.closest('[data-order-side]');

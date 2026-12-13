@@ -279,3 +279,44 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 /* 헤더가 position:static 인 경우(가로 폰의 간편 모드)엔 헤더 z-index 가 먹지 않으므로 ▾ 자체(:host 는
    position:relative)를 탭바(880) 위로 올린다 — 스티키 헤더 안에서는 헤더 쌓임 맥락 안의 값이라 무해하다. */
 .header vc-shell.hub-tool-switch[open] { z-index: 890; }
+
+/* 세로 폰에서는 로고가 위로 사라지고 현재 화면의 탐색만 남는다. */
+.phone-only, .phone-sections { display: none; }
+@media (max-width: 760px) {
+  .phone-only { display: block; }
+  body:not(.pf-view-open) .main { padding: 0 10px calc(68px + env(safe-area-inset-bottom, 0px)); }
+  body:not(.pf-view-open) .header { position: relative; margin: 0; min-height: 48px; padding: 2px; gap: 6px; }
+  .header .mobile-auth-name, .header .mobile-auth-logout, .header .theme-glyph { display: none; }
+  .header .theme-toggle, .header .mobile-auth-status { padding: 0; justify-content: center; align-items: center; width: 40px; height: 40px; }
+  .header .theme-toggle { display: grid; place-items: center; background: transparent; border: none; color: var(--text); }
+  .header .mobile-brand-name { font-size: 15px; letter-spacing: -.025em; }
+  .header .mobile-auth-avatar { width: 28px; height: 28px; }
+  .phone-sections {
+    display: flex; position: sticky; top: 0; z-index: 45;
+    padding: 4px; gap: 2px; margin: 0 0 9px; border-radius: 12px;
+    background: var(--surface); box-shadow: 0 1px 0 var(--border), 0 0 0 1px var(--border);
+  }
+  .phone-sections:not(:has(button:not([hidden]))) { display: none; }
+  .phone-sections button {
+    flex: 1 1 0; min-width: 0; min-height: 37px; padding: 0 2px; font: inherit;
+    color: var(--text-secondary); background: transparent; font-size: 13px; font-weight: 650;
+    border: 0; border-radius: 9px; cursor: pointer; word-break: keep-all;
+  }
+  .phone-sections button[aria-current] { color: var(--primary); background: color-mix(in srgb, var(--primary) 11%, var(--surface)); font-weight: 800; }
+  .phone-sections button:active { background: var(--surface-muted); }
+  .main :is(input, select, textarea):focus { scroll-margin-block: 60px 76px; }
+  .profile-modal-overlay { padding: 8px; }
+  .profile-modal { max-height: calc(100dvh - 20px); overscroll-behavior: contain; border-radius: 16px; }
+  .profile-modal-header { position: sticky; top: 0; z-index: 1; padding: 6px 10px 6px 14px; background: var(--surface); gap: 8px; }
+  .profile-modal-close { width: 38px; height: 38px; }
+  .phone-signout { margin-left: auto; font: inherit; font-size: 13px; padding: 10px; color: var(--text-secondary); background: none; border: 0; }
+  .profile-modal-body { padding: 14px; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  .profile-avatar { width: 44px; height: 44px; }
+  .profile-copy { overflow-wrap: anywhere; }
+  .profile-password-form input { font-size: 16px; min-width: 0; }
+  .profile-status:empty { display: none; }
+}
+@media (max-width: 359px) {
+  .phone-sections button { font-size: 12px; }
+  .header .mobile-brand-name { font-size: 13px; }
+}

@@ -249,8 +249,10 @@ function _dropdownStockChip(item, source) {
 
 async function showRecentStarredSearchPanel() {
   if (!isCompactMobileViewport()) return;
+  if (document.getElementById('phoneSearchList')?.getClientRects().length) return;
   if (searchInput.value.trim().length > 0) return;
-  const recent = recentListItems.slice(0, 8);
+  // 휴대폰 검색 첫 화면에서 관심 목록을 보고 있으면 같은 목록을 두 번 그리지 않는다.
+  const recent = typeof activeTab !== 'undefined' && activeTab === 'starred' ? [] : recentListItems.slice(0, 8);
   const starred = await _fetchStarredChipsForSearch();
   // 응답을 기다리는 사이 사용자가 입력을 시작했다면 검색창 로직(input 리스너)이
   // 이미 처리 중이므로 이 패널로 덮어쓰지 않는다.

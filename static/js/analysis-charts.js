@@ -289,8 +289,7 @@ async function _openTargetPriceModal(dates, prices, targetLine, scatterData, lab
 
   if (_modalChart) { _modalChart.dispose(); _modalChart = null; }
 
-  // 모바일(uPlot)에서도 모달 목표가 차트는 echarts 가 필요하므로 보장 로드.
-  await loadEcharts();
+  if (!await _chartModalReady(modal, canvas)) return;
 
   const textColor = cssToken('--text-secondary', '#888');
   const gridColor = cssToken('--border', '#ccc');
@@ -396,7 +395,23 @@ async function renderChartGrid(container, chartKeys, indicatorMap, gridColor, ti
 // --- Chart Modal ---
 let _modalChart = null;
 
-function openChartModal(title, opts) {
+// 휴대폰에서 본문은 uPlot만 로드할 수 있다. 확대 창은 두 종류 모두 ECharts를 쓴다.
+let _chartModalRequest = 0;
+async function _chartModalReady(modal, canvas) {
+  const request = ++_chartModalRequest;
+  canvas.textContent = '차트를 불러오는 중입니다…';
+  try {
+    await loadEcharts();
+  } catch (error) {
+    if (request === _chartModalRequest) canvas.textContent = '차트를 불러오지 못했습니다. 닫은 후 다시 열어 주세요.';
+    return false;
+  }
+  if (request !== _chartModalRequest || modal.style.display === 'none') return false;
+  canvas.textContent = '';
+  return true;
+}
+
+async function openChartModal(title, opts) {
   const modal = document.getElementById('chartModal');
   const titleEl = document.getElementById('chartModalTitle');
   const canvas = document.getElementById('chartModalCanvas');
@@ -408,6 +423,7 @@ function openChartModal(title, opts) {
 
   if (_modalChart) { _modalChart.dispose(); _modalChart = null; }
 
+  if (!await _chartModalReady(modal, canvas)) return;
   const textColor = cssToken('--text-secondary', '#888');
   const gridColor = cssToken('--border', '#ccc');
   const color = opts.color || '#3b82f6';
@@ -417,7 +433,7 @@ function openChartModal(title, opts) {
 
   const ec = echarts.init(canvas);
   ec.setOption({
-    grid: { left: 60, right: 20, top: 20, bottom: 60 },
+    grid: { left: 12, right: 20, top: 20, bottom: 48, containLabel: true },
     xAxis: {
       type: 'category', data: labels,
       axisLine: { lineStyle: { color: gridColor } },
@@ -426,11 +442,11 @@ function openChartModal(title, opts) {
     yAxis: {
       type: 'value', min: opts.yMin,
       axisLine: { show: false },
-      axisLabel: { color: textColor, fontSize: 11 },
+      axisLabel: { color: textColor, fontSize: 11, formatter: opts.yFormatter },
       splitLine: { lineStyle: { color: gridColor, width: 0.5 } },
     },
     tooltip: {
-      trigger: 'axis',
+      trigger: 'axis', confine: true,
       formatter(params) {
         const p = params[0];
         const idx = p.dataIndex;
@@ -463,6 +479,7 @@ function openChartModal(title, opts) {
 }
 
 function closeChartModal() {
+  ++_chartModalRequest;
   closeManagedModal('chartModal');
   if (_modalChart) { _modalChart.dispose(); _modalChart = null; }
 }

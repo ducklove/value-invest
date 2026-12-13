@@ -282,6 +282,31 @@ def _render_login_page(return_to: str | None) -> str:
     .hidden {{
       display: none;
     }}
+    @media (max-width: 760px) {{
+      body, .card, form, label, input, .google-box {{ box-sizing: border-box; min-width: 0; }}
+      body {{ min-height: 100dvh; padding: 14px; grid-template-columns: minmax(0, 1fr); }}
+      .card {{ padding: 18px; border-radius: 18px; }}
+      h1 {{ display: flex; align-items: center; gap: 10px; font-size: 21px; }}
+      h1::before {{
+        content: "V"; display: grid; place-items: center; width: 30px; height: 30px;
+        background: #2563eb; color: white; border-radius: 8px; font-size: 17px;
+      }}
+      p {{ font-size: 13px; }}
+      .tabs, .actions {{ margin-top: 14px; }}
+      .tab {{ min-height: 40px; }}
+      input {{ min-height: 44px; font-size: 16px; }}
+      .error:empty, .note:empty {{ display: none; }}
+      .google-box {{ grid-template-columns: minmax(0, 1fr); }}
+      .note {{ margin-top: 0; }}
+      .primary, .back-link {{ font-size: 14px; }}
+    }}
+    @media (max-width: 760px) and (prefers-color-scheme: dark) {{
+      body {{ color-scheme: dark; background: #0f172a; color: #f1f5f9; }}
+      .card, input, .tabs, .back-link {{ background: #1e293b; border-color: #334155; color: #f1f5f9; }}
+      p, label, .tab, .note {{ color: #cbd5e1; }}
+      .tabs, input {{ background: #0f172a; }}
+      .error {{ color: #fda4af; }}
+    }}
   </style>
 </head>
 <body>
@@ -452,7 +477,7 @@ def _render_login_page(return_to: str | None) -> str:
           size: 'large',
           shape: 'pill',
           text: 'signin_with',
-          width: 320,
+          width: Math.min(320, document.querySelector('.google-box').clientWidth),
           locale: 'ko',
         }},
       );

@@ -757,3 +757,46 @@
 /* index-popup 위젯이 vc:height 로 높이를 알려 오면(ecoApplyFrameHeight) 감싸는 박스의 고정 높이를 푼다. */
 .md-index-frame-wrap:has(> .vc-auto-height),
 .md-kospi-futures-frame-wrap:has(> .vc-auto-height) { height: auto; }
+
+/* 모바일 지수 선택기는 시세 영역과 별개로 유지해 실시간 갱신 중에도 포커스를 보존한다. */
+.md-index-choice > button { display: none; }
+@media (max-width: 760px) {
+  #investingView .md-header { margin: 0 1px 7px; justify-content: space-between; }
+  .md-header h2 { font-size: 18px; }
+  .md-refresh, .daily-market-refresh, .econ-cal-refresh { min-height: 36px; background: var(--surface); }
+  .md-grid { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+  .md-rail, .md-main, #mdIndMain { display: contents; }
+  .md-hero-section { order: -2; }
+  #mdIndRail { order: -1; display: grid; gap: 10px; }
+  #mdIndRail .md-section { margin: 0; }
+  #marketMovers, #marketSectors { order: 1; }
+  #externalTools { order: 2; }
+  #marketNews { order: 3; }
+  .md-grid :is(#marketMovers, #marketSectors, #externalTools, #marketNews, #mdIndRail):empty { display: none; }
+  .md-section { padding: 11px; border-radius: 14px; min-width: 0; }
+  .md-section-title { font-size: 14px; margin-bottom: 4px; }
+  .md-hero-section:has(.md-paired) { padding: 8px; }
+  .md-hero-section:has(.md-paired) .md-section-title { margin: 2px 4px 6px; border: 0; padding: 0; font-size: 12px; color: var(--text-secondary); }
+  .md-paired { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .md-paired .md-index-card { display: contents; }
+  .md-paired .md-index-choice { position: relative; grid-row: 1; }
+  .md-paired .md-index-choice button { display: block; position: absolute; inset: 0; width: 100%; border: 1px solid var(--border); border-radius: 10px; background: transparent; cursor: pointer; }
+  .md-paired .md-index-choice button[aria-pressed="true"] { border-color: var(--primary); }
+  .md-paired .md-index-choice:has([aria-pressed="true"]) { background: color-mix(in srgb,var(--primary) 6%,var(--surface)); border-radius: 10px; }
+  .md-paired .md-index-quote { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px; padding: 9px; border: 0; font-weight: 650; }
+  .md-paired .md-index-quote small { grid-area: 1/2; font-weight: 500; }
+  .md-paired .md-index-value, .md-paired .md-chg { grid-column: 1/-1; margin: 0; }
+  .md-paired .md-index-value { font-size: 20px; letter-spacing: -.02em; }
+  .md-paired .md-index-frame-wrap, .md-paired .md-card-flow { grid-column: 1/-1; }
+  .md-paired .md-index-card:has([aria-pressed="false"]) :is(.md-index-frame-wrap,.md-card-flow) { display: none; }
+  .md-card-flow:not(:empty) { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 4px; margin: 0; }
+  .md-card-flow .cf-head { flex-basis: 100%; margin: 0; }
+  .md-card-flow .cf-row { flex-direction: column; flex: 1; gap: 2px; }
+  .md-row { min-height: 39px; }
+  .md-bond-head, .md-bond-panel-head, .mv-head { flex-wrap: wrap; }
+  .daily-market-section, .econ-cal-section { margin: 12px 0 0; padding: 12px; border-radius: 14px; min-width: 0; }
+  .daily-market-body { font-size: 14px; overflow-wrap: anywhere; line-height: 1.68; }
+  .daily-market-body :is(table,pre) { display: block; overflow-x: auto; }
+  .econ-cal-note { font-size: 12px; line-height: 1.5; }
+  .ec-settings button, .ec-toolbar button { min-height: 36px; }
+}

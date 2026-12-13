@@ -55,6 +55,7 @@ async function syncAuthState(options = {}) {
 }
 
 function switchTab(tab) {
+  if (tab !== activeTab) document.getElementById('recentList')?.replaceChildren();
   activeTab = tab;
   document.querySelectorAll('.sidebar-tab').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
@@ -226,11 +227,10 @@ function openProfileModal() {
   }
   const modal = document.getElementById('profileModal');
   if (!modal) return;
-  const blankAvatar = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   const passwordSet = userHasPassword();
   const googleLinked = userHasGoogleLink();
 
-  document.getElementById('profileAvatar').src = currentUser.picture || blankAvatar;
+  setProfileAvatar(document.getElementById('profileAvatar'), currentUser.picture);
   document.getElementById('profileName').textContent = currentUser.name || currentUser.email || '사용자';
   document.getElementById('profileEmail').textContent = currentUser.email || '';
 
@@ -251,7 +251,7 @@ function openProfileModal() {
   setProfilePasswordStatus('');
 
   openManagedModal(modal, {
-    initialFocus: '#profileNewPassword',
+    initialFocus: window.matchMedia?.('(max-width: 760px)').matches ? '.profile-modal-close' : '#profileNewPassword',
     onEscape: closeProfileModal,
   });
 }

@@ -781,3 +781,79 @@
 
 /* 내 포지션 바 [주문] — NH 주식 주문 계좌가 있을 때만 (analysis-position.js) */
 .ap-btn-order { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+
+/* 종목을 고르기 전에는 사이드바를 그대로 쓰고, 분석 결과는 숫자부터 읽는다. */
+@media (max-width: 760px) {
+  #analysisView .search-container { margin: 2px 0 9px; max-width: none; z-index: 50; }
+  #analysisView .search-input { padding: 11px 12px; }
+  #analysisView .search-input::placeholder { font-size: 13px; color: var(--text-secondary); }
+  #analysisView:has(#emptyState[style*="none"]) .search-input { padding-right: 46px; }
+  #analysisView:not(:has(#emptyState[style*="none"])) #phoneHistory,
+  #analysisView:has(#emptyState[style*="none"]):has(#phoneHistory[aria-expanded="false"]) #phoneSearchList { display: none; }
+  #phoneHistory { position: absolute; top: 0; right: 0; width: 44px; height: 100%; padding-top: 4px; background: none; border: none; color: var(--text-secondary); }
+  #phoneHistory[aria-expanded="true"] { color: var(--primary); }
+  #phoneSearchList { margin-bottom: 9px; }
+  #analysisView .dropdown { max-height: min(46dvh, 350px); overscroll-behavior: contain; }
+  #analysisView .dropdown-item { min-height: 43px; }
+  #emptyState { text-align: left; margin: 0; padding: 0; }
+  #emptyState::before, #emptyState > h2, #emptyState > p { display: none; }
+  #phoneSearchList .sidebar-tabs { margin-bottom: 9px; padding: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+  #phoneSearchList .sidebar-tab { border: none; border-radius: 8px; min-height: 38px; }
+  #phoneSearchList .sidebar-tab.active { color: var(--primary); background: color-mix(in srgb,var(--primary) 10%,var(--surface)); }
+  #phoneSearchList #recentList { padding: 4px 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); }
+  #phoneSearchList #recentList > :only-child:not(.sidebar-item) { padding: 22px 6px; text-align: center; }
+  #phoneSearchList .sidebar-item { padding: 0; margin: 0; border-radius: 0; min-height: 52px; cursor: pointer; }
+  #phoneSearchList .sidebar-item + .sidebar-item { border-top: 1px solid var(--border); }
+  #phoneSearchList .info { min-height: 50px; }
+  #phoneSearchList .name { font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+  #phoneSearchList .quote-price { font-size: 13px; }
+  #phoneSearchList .delete-btn { opacity: 1; width: 36px; height: 40px; align-self: center; font-size: 20px; }
+  #companyInfo { padding: 13px; margin-bottom: 12px; border-radius: 15px; }
+  #companyInfo .header-row { gap: 4px; }
+  #companyInfo h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+  #companyInfo .quote { width: 100%; gap: 3px 7px; }
+  #companyInfo .quote-price { font-size: 23px; }
+  #companyInfo .quote-change { padding: 4px 7px; font-size: 12px; }
+  #companyInfo .quote-date, #companyInfo .meta { font-size: 11px; }
+  #companyInfo .meta { margin-top: 6px; min-height: 15px; }
+  .valuation-guide { font-size: 12px; line-height: 1.55; color: var(--text-secondary); }
+  .valuation-guide summary { float: right; margin: -3px 0 0 6px; padding: 6px; font-weight: 650; color: var(--primary); cursor: pointer; }
+  .valuation-guide p { margin-top: 6px; }
+  .valuation-guide[open] summary { float: none; padding-left: 0; }
+  #companyInfo .coverage { clear: both; }
+  #companyInfo .coverage { gap: 6px; margin-top: 10px; }
+  #companyInfo .coverage > :last-child:nth-child(odd) { grid-column: 1/-1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+  #companyInfo .coverage > :last-child:nth-child(odd) > span { margin: 0; }
+  .valuation-card { min-width: 0; padding: 9px; border-radius: 10px; background: var(--surface-muted); overflow-wrap: anywhere; }
+  .valuation-value { font-size: 17px; }
+  .valuation-sub { margin-top: 3px; }
+  .analysis-position { padding: 10px; background: var(--sidebar-bg); }
+  .ap-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 10px; }
+  .ap-stat strong { white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+  .ap-actions { gap: 5px; flex-wrap: wrap; }
+  .ap-actions button, .ap-memo, .stl-chip { min-height: 36px; }
+  .personalization-panel { padding: 0; margin: 10px 0 0; border: none; background: none; }
+  .personalization-actions { gap: 5px; }
+  .personalization-btn { flex: 1; padding: 6px 3px; border-radius: 9px; min-height: 37px; }
+  #preferenceNote { min-height: 44px; height: 44px; margin-top: 6px; font-size: 16px; padding: 10px; }
+  #preferenceNote:focus, #preferenceNote:not(:placeholder-shown) { height: 96px; }
+  .personalization-status { margin-top: 5px; font-size: 11px; }
+  .personalization-status:empty { display: none; }
+  #analysisView :is(.wiki-qa-input, .stock-journal input, .stock-journal textarea, .stock-journal select) { min-width: 0; max-width: 100%; font-size: 16px; }
+  .stock360-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%,250px),1fr)); }
+  #analysisView .charts-grid { gap: 10px; }
+  #analysisView .chart-card { padding: 12px; border-radius: 14px; }
+  #analysisView .chart-card h3 { margin-bottom: 6px; font-size: 14px; }
+  #analysisView .chart-canvas-wrap { height: clamp(164px, 48vw, 210px); }
+  #analysisView .section-heading { font-size: 17px; }
+  #analysisView .vp-btn { min-height: 36px; }
+  #analysisView .filing-review-section, #reportsSection { padding: 12px; margin-top: 12px; overflow-wrap: anywhere; }
+  #reportsSection .reports-table-wrap { max-height: none; overflow: visible; }
+  #reportsTable:not([style*="none"]), #reportsTable tbody { display: block; min-width: 0; width: 100%; }
+  #reportsTable thead { display: none; }
+  #reportsTable .report-row { padding-inline: 8px; display: grid; grid-template-columns: auto minmax(0,1fr) auto auto; align-items: center; gap: 6px; padding-block: 11px; border-top: 1px solid var(--border); }
+  #reportsTable .report-row td { padding: 0; border: 0; white-space: normal; }
+  #reportsTable .report-title { grid-column: 1/-1; grid-row: 2; font-size: 14px; }
+  #reportsTable .report-target { text-align: right; }
+  #reportsTable .report-summary-row:not([style*="none"]), #reportsTable .report-summary-row td { display: block; padding: 0; }
+}

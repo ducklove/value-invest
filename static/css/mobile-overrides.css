@@ -839,3 +839,16 @@ body.pf-mobile-simple .pf-table tfoot td:first-child { left: 0; z-index: 4; }
   #pfPerformanceTab .pf-deep-links .pf-deep-anchor-link { font-size:11.5px; padding-inline:2px; }
   #pfPerformanceTab .pf-chart-range span { margin-left:0; }
 }
+
+@media (max-width: 760px) {
+  #weeklySectionRow { flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  #weeklySectionRow .section-heading { font-size: 15px; }
+  #valuationPeriodBtns { flex: 1 0 140px; border-radius: 9px; padding: 3px; background: var(--surface); }
+  #valuationPeriodBtns .vp-btn { flex: 1; font-size: 13px; white-space: nowrap; }
+  #valuationPeriodBtns .vp-btn.active { background: var(--primary); color: white; opacity: 1; }
+  .chart-modal-overlay { padding: 6px; }
+  .chart-modal { width: calc(100vw - 12px); height: min(70dvh, 540px); background: var(--surface); }
+  .chart-modal-header { padding: 6px 8px 6px 14px; }
+  .chart-modal-close { width: 40px; height: 40px; }
+  .chart-modal-body { padding: 8px; }
+}

@@ -168,8 +168,79 @@ QuoteManager.onIndicators = function(data) {
   }
 };
 
+// 한 목록을 공유해 관심 해제, 실시간 시세와 화면 회전 후에도 같은 상태를 쓴다.
+function initPhoneNavigation() {
+  const phone = window.matchMedia('(max-width: 760px)');
+  const list = document.getElementById('recentList');
+  const tabs = document.getElementById('sidebarTabs');
+  const sidebar = list?.parentElement;
+  const search = document.getElementById('phoneSearchList');
+  const coverage = document.getElementById('coverageNote');
+  const moveList = () => {
+    const anchor = document.getElementById(phone.matches ? 'analysisPositionStrip' : 'stock360Panel');
+    if (anchor && coverage) anchor.before(coverage);
+    if (sidebar && search && tabs) (phone.matches ? search : sidebar).append(tabs, list);
+  };
+  moveList();
+  phone.addEventListener('change', moveList);
+
+  // 고정 메뉴의 실제 위치를 기준으로 계산한다. 알림 창에서는 창 내부만 움직인다.
+  // 주소에 해시를 붙이면 앱의 popstate 경로 복원이 실행되므로 URL은 유지한다.
+  for (const nav of document.querySelectorAll('.phone-sections')) {
+    const pane = nav.closest('.pf-modal-body');
+    const root = pane || nav.parentElement;
+    const scroller = pane || window;
+    const buttons = [...nav.querySelectorAll('[data-jump]')];
+    const targetOf = button => [...root.querySelectorAll(button.dataset.jump)]
+      .find(el => el.getBoundingClientRect().height > 0);
+    let frame = 0;
+    let requested;
+    const refresh = () => {
+      frame = 0;
+      if (!phone.matches || !root.getClientRects().length) return;
+      const limit = nav.getBoundingClientRect().bottom + 12;
+      let current;
+      for (const button of buttons) {
+        const target = targetOf(button);
+        button.hidden = !target;
+        if (target && (!current || target.getBoundingClientRect().top <= limit)) current = button;
+      }
+      // 페이지 끝에서는 짧은 여러 섹션이 동시에 보이므로 탭한 위치를 유지한다.
+      const page = pane || document.scrollingElement;
+      const atEnd = page.scrollHeight - page.scrollTop <= page.clientHeight + 2;
+      if (atEnd && requested && !requested.hidden) current = requested;
+      else requested = null;
+      for (const button of buttons) {
+        if (button === current) button.setAttribute('aria-current', 'location');
+        else button.removeAttribute('aria-current');
+      }
+    };
+    const schedule = () => {
+      if (!frame && phone.matches) frame = requestAnimationFrame(refresh);
+    };
+    nav.addEventListener('click', event => {
+      const button = event.target.closest('[data-jump]');
+      const target = button && targetOf(button);
+      if (!target) return;
+      if (target.tagName === 'DETAILS') target.open = true;
+      requested = button;
+      const top = target.getBoundingClientRect().top - (pane?.getBoundingClientRect().top || 0);
+      scroller.scrollBy(0, Math.round(top - nav.offsetHeight - 6));
+      schedule();
+    });
+    scroller.addEventListener('scroll', schedule, { passive: true });
+    phone.addEventListener('change', schedule);
+    // 지연 로딩, 차트 리사이즈, 화면 전환으로 바뀐 섹션 위치를 갱신한다.
+    const observer = new ResizeObserver(schedule);
+    observer.observe(root);
+    // 모달은 최대 높이에 도달하면 본문 크기만 바뀐다.
+    if (pane) for (const section of pane.querySelectorAll('.pf-alert-section')) observer.observe(section);
+  }
+}
+
 // Init
 async function initApp() {
+  if (document.querySelector('.phone-sections')) initPhoneNavigation();
   // 브라우저의 스크롤 위치 복원을 끈다 — 모바일에서 새로고침/재방문 시 이전 스크롤
   // 위치(아래로 내려간 상태)로 복원돼 포트폴리오가 중간부터 보이는 문제를 막는다.
   if ('scrollRestoration' in history) {
@@ -337,6 +408,7 @@ function _refreshActivePortfolioTodayState() {
 
 function _resizeAllCharts() {
   Object.values(charts).forEach(c => { if (c && c.resize) c.resize(); });
+  if (typeof _modalChart !== 'undefined') _modalChart?.resize();
   if (_treemapInstance && _treemapInstance.resize) _treemapInstance.resize();
   if (_navChartInstance && _navChartInstance.resize) _navChartInstance.resize();
   if (_valueChartInstance && _valueChartInstance.resize) _valueChartInstance.resize();

@@ -50,7 +50,8 @@ const OFFLINE_HTML = '<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"
   + '<title>오프라인 — Value Compass</title></head>'
   + '<body style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',sans-serif;'
   + 'background:#f5f5f5;color:#1a1a1a;display:flex;align-items:center;justify-content:center;'
-  + 'min-height:100vh;margin:0;text-align:center;">'
+  + 'min-height:100vh;min-height:100dvh;box-sizing:border-box;padding:20px;margin:0;'
+  + 'word-break:keep-all;line-height:1.6;text-align:center;">'
   + '<div><h1 style="font-size:20px;margin-bottom:8px;">오프라인 상태입니다</h1>'
   + '<p style="color:#666;font-size:14px;">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p></div>'
   + '</body></html>';

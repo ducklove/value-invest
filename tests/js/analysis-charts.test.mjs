@@ -231,3 +231,25 @@ test("차트 그리드 카드: Enter/Space 로 openChartModal, 그 외 키는 �
   card.click();
   assert.equal(calls.length, 3, "마우스 클릭 경로도 그대로 동작");
 });
+
+test("본문이 uPlot인 경우 확대 차트는 ECharts를 기다리고 닫은 창은 그리지 않는다", async () => {
+  const { w, setOptions } = buildWindow();
+  const opts = { labels: ["2026-09"], values: [150000] };
+  let finish;
+  w._hexToRgba = () => 'rgba(0,0,0,0.1)';
+  const library = w.echarts;
+  delete w.echarts;
+  w.loadEcharts = () => new Promise(resolve => { finish = resolve; });
+  const pending = w.openChartModal("주가", opts);
+  assert.equal(setOptions.length, 0);
+  w.closeChartModal();
+  w.echarts = library;
+  finish();
+  await pending;
+  assert.equal(setOptions.length, 0);
+  w.loadEcharts = async () => {};
+  await w.openChartModal("주가", opts);
+  assert.equal(setOptions.length, 1);
+  assert.equal(setOptions[0].tooltip.confine, true);
+  w.close();
+});

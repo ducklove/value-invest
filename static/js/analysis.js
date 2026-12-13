@@ -365,6 +365,7 @@ async function renderResult(data) {
   // Company info
   const infoEl = document.getElementById('companyInfo');
   infoEl.style.display = 'block';
+  document.getElementById('phoneHistory')?.setAttribute('aria-expanded', 'false');
   activeStockCode = data.stock_code;
   activeIndicators = data.indicators || {};
   activeQuoteSnapshot = data.quote_snapshot || {};
@@ -443,15 +444,15 @@ async function loadRecentList() {
     return;
   }
 
+  const tab = currentUser ? activeTab : 'recent';
   if (recentListLoading) return;
   recentListLoading = true;
 
   try {
     const container = document.getElementById('recentList');
-    const tab = currentUser ? activeTab : 'recent';
-
     if (currentUser) {
       const data = await apiFetchJson(`/api/cache/list?include_quotes=true&tab=${tab}`, { fallback: [] });
+      if (!currentUser || tab !== activeTab) return;
       recentListItems = Array.isArray(data) ? data.slice() : [];
     } else {
       recentListItems = getGuestRecent();
@@ -503,7 +504,19 @@ async function loadRecentList() {
 
       const info = document.createElement('div');
       info.className = 'info';
-      info.addEventListener('click', () => { switchView('analysis'); analyzeStock(item.stock_code); });
+      info.setAttribute('role', 'button');
+      info.tabIndex = 0;
+      info.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          info.click();
+        }
+      });
+      info.addEventListener('click', () => {
+        if (container.closest('#phoneSearchList')) document.getElementById('searchInput').value = item.corp_name;
+        switchView('analysis');
+        analyzeStock(item.stock_code);
+      });
 
       const name = document.createElement('div');
       name.className = 'name';
@@ -559,6 +572,7 @@ async function loadRecentList() {
       const button = document.createElement('button');
       button.className = 'delete-btn';
       button.title = activeTab === 'starred' ? '관심 해제' : '삭제';
+      button.setAttribute('aria-label', item.corp_name + ' ' + button.title);
       button.innerHTML = '&times;';
       button.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -574,7 +588,8 @@ async function loadRecentList() {
     });
   } catch (e) { console.warn(e); } finally {
     recentListLoading = false;
-    _updateQuoteSubscriptions();
+    if (tab !== (currentUser ? activeTab : 'recent')) loadRecentList();
+    else _updateQuoteSubscriptions();
   }
 }
 

@@ -61,6 +61,13 @@ function _renderAdmin(deploy, batch, server, db, users, summary, events, httpMet
   return `
     <div class="admin-shell">
       ${_renderAdminTopbar()}
+      <nav class="admin-sections" aria-label="운영 콘솔 바로가기">
+        <a href="#adminContent">현황</a>
+        <a href="#adminServerChart">추이</a>
+        <a href="#adminUsersSection">사용자</a>
+        <a href="#eventsSection">이벤트</a>
+        <a href="#dataSyncSection">데이터</a>
+      </nav>
       ${_renderOperationsOverview(deploy, server, db, users, summary, httpMetrics)}
       ${_renderTimelineSection(server, timeline)}
       <div class="admin-grid-two">

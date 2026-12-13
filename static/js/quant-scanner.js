@@ -24,8 +24,9 @@ function scannerInit() {
   if (!root.dataset.bound) {
     root.dataset.bound = '1';
     root.innerHTML = `<header class="quant-report-head"><div><span class="lab-eyebrow">전체 순회 → 후보 집중 감시</span><h3>현선물 시장 감시</h3></div><span class="quant-mode">관찰 · 실제 주문 0건</span></header>
+      <details class="scanner-guide" open><summary>감시 방식과 월물 전환 기준</summary>
       <p>종목마다 근월물 하나와 대응 현물을 순회합니다. 최종거래일 2거래일 전 장 시작부터 다음 상장 월물로 전환하며, 주말·휴장일을 제외합니다. 모의 계좌도 실제 시장 시세를 조회합니다.</p>
-      <p class="quant-muted">가상 포지션은 전환일에 기존 월물 청산을 우선합니다. 차월물은 진입 조건을 다시 확인합니다. 실제 계좌에는 주문하지 않습니다.</p>
+      <p class="quant-muted">가상 포지션은 전환일에 기존 월물 청산을 우선합니다. 차월물은 진입 조건을 다시 확인합니다. 실제 계좌에는 주문하지 않습니다.</p></details>
       <div id="scannerSummary" class="scanner-summary" aria-live="polite"></div>
       <p id="scannerNotice" class="quant-notice">나무 연결 상태를 확인하는 중입니다.</p>
       <details id="scannerSettings"><summary>계좌·순회·감시 기준</summary><form id="scannerForm">
@@ -47,6 +48,7 @@ function scannerInit() {
       <div class="scanner-toolbar"><label>종목·계약 검색<input id="scannerSearch" type="search" placeholder="종목명, 현물 코드, 선물 계약"></label><label>표시 범위<select id="scannerFilter"><option value="all">감시 대상 전체</option><option value="watch">실시간 감시 중</option><option value="candidate">편입 기준 이상</option><option value="error">관측 실패</option></select></label><button type="button" id="scannerRefresh">갱신</button></div>
       <p id="scannerCoverage" class="quant-muted"></p><details id="scannerExcluded"><summary>월물 선택 제외 사유</summary><div></div></details><div id="scannerRows" class="basis-table-wrap"></div>
       <h3>실시간 기회 기록</h3><p class="quant-muted">신선한 양쪽 호가에서 재확인한 추정 순우위입니다. 주문·체결 기록이 아닙니다. 호가 관측은 최대 3,000건 보관합니다.</p><div id="scannerEvents" class="basis-table-wrap"></div>`;
+    if (window.matchMedia?.('(max-width: 760px)').matches) root.querySelector('.scanner-guide').open = false;
     document.getElementById('scannerForm').addEventListener('submit',e=>{e.preventDefault();scannerSave(true);});
     document.getElementById('scannerStop').addEventListener('click',()=>scannerSave(false));
     document.getElementById('scannerRefresh').addEventListener('click',scannerRefresh);

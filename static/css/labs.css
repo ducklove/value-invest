@@ -514,7 +514,7 @@
 .opportunity-liquidity, .opportunity-asof { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .opportunity-liquidity.is-low { color: var(--warning); font-weight: 600; }
 .opportunity-empty, .opportunity-footnote { margin: 12px 0; font-size: 13px; color: var(--text-secondary); }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .opportunity-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .opportunity-tool { padding: 8px 10px; }
   .opportunity-tool.is-warning, .opportunity-tool.is-failed { grid-column: 1 / -1; }
@@ -526,4 +526,170 @@
   .opportunity-table td[data-label]:not(.opportunity-stock):not(.opportunity-rank)::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 700; color: var(--text-secondary); }
   .opportunity-rank::before { content: "순위 "; font-size: 11px; font-weight: 700; color: var(--text-secondary); }
   .opportunity-stock, .opportunity-metrics { min-width: 0; }
+}
+
+/* 도구 홈과 하위 화면 · 세로 폰 */
+@media (max-width: 760px) {
+  .lab-page, .quant-page, .screener-page, .masters-page, .opportunity-page, .insight-board-page, .bonds-page {
+    padding: 0; word-break: keep-all; overflow-wrap: anywhere;
+  }
+  .lab-hero, .lab-inline-banner { background: none; border: none; padding: 0; margin: 0; }
+  .lab-hero :is(.lab-eyebrow,p), .lab-card :is(.lab-pill,p,strong), .lab-inline-banner :is(span,strong) { display: none; }
+  .lab-hero h2 { margin: 6px 3px 12px; font-size: 22px; }
+  .lab-grid { grid-template-columns: minmax(0,1fr); border-radius: 16px; padding: 0 13px; gap: 0; background: var(--surface); border: 1px solid var(--border); }
+  .lab-card {
+    --tool-color: var(--primary);
+    grid-template-columns: 40px minmax(0,1fr) 12px; gap: 4px 12px; align-items: center;
+    padding: 13px 0; border: none; border-radius: 0; background: none;
+  }
+  .lab-card + .lab-card { border-top: 1px solid var(--border); }
+  .lab-card:hover, .lab-card:active { transform: none; box-shadow: none; color: var(--primary); }
+  .lab-card:is([href="/quant"],[href="/bonds"]) { --tool-color: #0d9488; }
+  .lab-card:is([href="/screener"],[href="/masters"]) { --tool-color: #9063e5; }
+  .lab-icon { grid-row: 1/3; width: 40px; height: 40px; padding: 9px; stroke: var(--tool-color); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; background: color-mix(in srgb, var(--tool-color) 11%, transparent); border-radius: 13px; }
+  .lab-card h3 { grid-area: 1/2; font-size: 15px; align-self: end; }
+  .lab-purpose { grid-area: 2/2; font-size: 12px; line-height: 1.4; color: var(--text-secondary); align-self: start; }
+  .lab-card::after { content: ""; grid-area: 1/3/3; width: 8px; height: 8px; border: solid var(--text-secondary); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+  .lab-eco-head { margin: 0 3px 10px; }
+  .lab-eco-head p { font-size: 12px; line-height: 1.5; }
+  .lab-eco-grid { gap: 7px; }
+  .lab-eco-card { padding: 11px; gap: 10px; }
+  .lab-inline-banner a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-size: 12px; margin: 0; }
+  .lab-inline-banner a::before { content: ""; width: 6px; height: 6px; transform: rotate(45deg); border: solid currentColor; border-width: 0 0 1.5px 1.5px; margin-left: 4px; }
+  :is(.masters-page,.quant-header,.insight-board-page,.opportunity-page,.screener-head,.nps-header,.bonds-header) h2 { font-size: 20px; margin: 0 0 6px; }
+
+  /* 기회 보드 · 자료의 날짜와 수치, 거래대금을 같은 행에 유지 */
+  .opportunity-method { float: right; margin: -36px 0 0; }
+  .opportunity-method summary { padding: 7px 0 7px 10px; margin-left: auto; }
+  .opportunity-method[open] { float: none; margin: 0 0 8px; }
+  .opportunity-disclaimer { font-size: 12px; line-height: 1.5; color: var(--text-secondary); font-weight: 500; }
+  .opportunity-tools { margin: 10px 0; gap: 0; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); padding: 4px 10px; }
+  .opportunity-tools:empty { display: none; }
+  .opportunity-tool { grid-column: 1/-1; display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; padding: 6px 0; border: 0; border-radius: 0; }
+  .opportunity-tool + .opportunity-tool { border-top: 1px solid var(--border); }
+  .opportunity-tool span { text-align: right; }
+  .opportunity-tool p { grid-column: 1/-1; }
+  .opportunity-controls { gap: 6px; }
+  .opportunity-filters { gap: 4px; flex: 1 0 100%; }
+  .opportunity-filter { flex: 1 0 auto; padding: 3px 5px; min-height: 36px; border-radius: 9px; }
+  .opportunity-min-liquidity select { font-size: 16px; min-height: 36px; }
+  .opportunity-table .opportunity-row { display: grid; grid-template-columns: 24px minmax(0,1fr) minmax(0,1fr) auto; gap: 6px; padding: 12px; }
+  .opportunity-row .opportunity-rank { grid-column: 1; color: var(--text-secondary); }
+  .opportunity-row .opportunity-rank::before { content: none; }
+  .opportunity-stock { grid-column: 2/4; font-size: 15px; }
+  .opportunity-score { text-align: right; color: var(--primary); max-width: 76px; }
+  .opportunity-score strong { margin-top: 3px; font-size: 23px; }
+  .opportunity-table .opportunity-metrics { grid-column: 1/3; }
+  .opportunity-row .opportunity-metrics .opportunity-metric + .opportunity-metric { margin-top: 3px; }
+  .opportunity-table .opportunity-row td { padding: 0; }
+  .opportunity-table .opportunity-row td[data-label].opportunity-metrics::before { display: none; }
+  .opportunity-row :is(.opportunity-liquidity,.opportunity-asof) { padding-top: 2px; text-align: right; font-size: 12px; }
+  .opportunity-table .opportunity-row td:is(.opportunity-liquidity,.opportunity-asof)::before { margin: 2px 0 3px; }
+  .opportunity-table .opportunity-tool-link { font-size: 12px; padding: 6px 0; }
+
+  /* 밸류 스크리너 */
+  .screener-head { margin: 0 0 8px; }
+  .screener-head p, .screener-panel-head span { font-size: 12px; line-height: 1.5; }
+  .screener-coverage { margin-bottom: 10px; }
+  .screener-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+  .screener-stat { display: grid; grid-template-columns: 1fr auto; gap: 3px; align-items: center; padding: 8px; border-radius: 10px; }
+  .screener-stat-value { font-size: 16px; }
+  .screener-stat-note { grid-column: 1/-1; font-size: 11px; }
+  .screener-panel { padding: 10px; }
+  .screener-panel-head { margin-bottom: 8px; gap: 4px; }
+  #screenHelp { margin-left: auto; color: var(--primary); border: 1px solid var(--border); padding: 8px 10px; border-radius: 8px; background: var(--surface); font-size: 12px; }
+  #screenHelp[aria-expanded="true"] { background: var(--primary); color: #fff; }
+  .screener-panel-head span { width: 100%; }
+  .screener-cond-group, .screener-filter-group { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .screener-panel .screener-group-label { padding: 2px 0; }
+  .screener-cond-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .screener-cond { padding: 8px 20px 8px 8px; min-height: 41px; justify-content: center; }
+  .screener-cond::after { right: 6px; top: calc(50% - 6px); }
+  .screener-cond-label { font-size: 12px; }
+  #screenHistory:has([aria-expanded="false"]) .screener-cond-desc { display: none; }
+  #screenHistory:has([aria-expanded="true"]) .screener-cond-list { grid-template-columns: 1fr; }
+  .screener-filter-grid { grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .screener-filter-card { display: grid; grid-template-columns: minmax(80px,32%) minmax(0,1fr); gap: 5px; align-items: center; padding: 5px 7px; }
+  .screener-filter-label { margin: 0; }
+  .screener-filter-inputs { min-width: 0; gap: 3px; }
+  .screener-filter-inputs input { font-size: 16px; padding: 6px 4px; min-height: 38px; }
+  .screener-filter-inputs input::placeholder { font-size: 12px; }
+  .screener-controls { gap: 6px; }
+  .screener-controls button { font-size: 12px; min-height: 40px; padding: 6px 9px; flex-grow: 1; }
+  .screener-table th, .screener-table td { padding: 9px 7px; }
+  .screener-table td.sc-name { max-width: 128px; white-space: normal; }
+  .screener-table thead th, .screener-table .sc-sort { white-space: nowrap; overflow-wrap: normal; }
+  .screener-table .sc-detail { padding-left: 6px; }
+  .screener-table .sc-col-actions { padding-inline: 3px; }
+  .sc-sort, .sc-star, .sc-expand { min-height: 36px; }
+  .sc-star, .sc-expand { width: 34px; }
+
+  /* 인사이트 목록 우선. 접어도 폼과 작성 중인 내용은 유지한다. */
+  .insight-board-note { font-size: 12px; margin-bottom: 9px; }
+  #phoneCompose { width: 100%; font-size: 14px; font-weight: 700; padding: 12px; margin-bottom: 10px; background: var(--primary); color: white; border-radius: 12px; border: 0; }
+  #phoneCompose::before { content: "＋ "; }
+  #phoneCompose[aria-expanded="true"]::before { content: "− "; }
+  #phoneCompose[aria-expanded="false"] + #insightCompose:has(form), .insight-board-page:has(.insight-login-card) #phoneCompose { display: none; }
+  .insight-form, .insight-post-card { padding: 12px; }
+  .insight-form-row, .insight-result-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #insightTitle { grid-column: 1/-1; }
+  .insight-form :is(input, select, textarea) { min-width: 0; width: 100%; font-size: 16px; min-height: 41px; }
+  .insight-form textarea { min-height: 100px; }
+  .insight-input::placeholder, .insight-textarea::placeholder { font-size: 13px; }
+  .insight-post-body { font-size: 14px; }
+  .insight-post-body :is(pre, table) { display: block; overflow-x: auto; }
+
+  /* 전략 비교, 진단 */
+  .masters-cards { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .masters-card { padding: 11px; gap: 4px; box-shadow: none; }
+  .masters-card.active { box-shadow: inset 0 0 0 1px var(--primary); background: color-mix(in srgb,var(--primary) 6%,var(--surface)); }
+  .masters-card-head { font-size: 14px; }
+  .masters-card .masters-dots, .masters-card-tagline { display: none; }
+  .masters-card-title { font-weight: 500; font-size: 12px; }
+  .masters-disclaimer { font-size: 12px; margin: 6px 0 10px; padding: 8px 10px; }
+  .masters-detail { scroll-margin-top: 54px; }
+  .masters-detail-card, .masters-sim-form { padding: 12px; }
+  .masters-detail-head { gap: 7px; flex-wrap: wrap; }
+  .masters-detail-head h3 { font-size: 16px; }
+  .masters-sim-row > label { flex: 1 0 45%; min-width: 0; }
+  .masters-page :is(select,input:not([type=checkbox])) { min-width: 0; max-width: 100%; font-size: 16px; min-height: 40px; }
+  .masters-sim-check { min-height: 36px; }
+
+  /* 시세 조회와 모의 운용은 서로 구분하고, 큰 표만 옆으로 넘긴다. */
+  .quant-header, .quant-report-head { flex-flow: row wrap; gap: 5px; align-items: center; margin-bottom: 8px; }
+  .quant-header .lab-eyebrow, .quant-report-head .lab-eyebrow { display: none; }
+  .quant-header p { font-size: 12px; line-height: 1.5; }
+  .quant-mode { padding: 5px 8px; font-size: 11px; }
+  .quant-panel { padding: 11px; font-size: 13px; line-height: 1.5; }
+  .quant-panel h3 { font-size: 16px; margin-bottom: 4px; }
+  .quant-report-head h3 { margin: 0; }
+  .quant-panel details { margin: 7px 0; }
+  .quant-panel summary, #quantResearchTools > summary { padding: 9px 0; color: var(--primary); margin: 0; }
+  .scanner-summary { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 8px 0; gap: 6px; }
+  .scanner-summary > div { padding: 9px; gap: 3px; background: var(--sidebar-bg); }
+  .scanner-summary strong, .quant-paper .scanner-summary strong { font-size: 16px; }
+  .quant-notice { font-size: 12px; line-height: 1.5; margin: 9px 0; padding: 9px; }
+  .quant-paper { margin: 10px 0; padding: 12px 0; }
+  .quant-panel :is(input,select) { font-size: 16px; }
+  .quant-panel button { min-height: 40px; }
+  .quant-panel .basis-actions { gap: 6px; }
+  .basis-actions button { flex: 1; font-size: 12px; padding: 8px 4px; }
+  .scanner-toolbar { margin: 12px 0; gap: 7px; }
+  .scanner-toolbar label { margin: 0; }
+  .scanner-toolbar label:nth-child(2) { flex: 1; min-width: 0; }
+  .quant-page .basis-grid, .quant-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .quant-panel label { min-width: 0; }
+  .quant-page .basis-table-wrap, .quant-table-wrap { max-width: 100%; overflow-x: auto; }
+  #scannerRows :is(td,th):first-child { position: sticky; left: 0; white-space: normal; max-width: 126px; min-width: 98px; background: var(--surface); }
+  .quant-metrics strong { font-size: 16px; margin-top: 4px; }
+  #quantResearchTools { margin-top: 10px; }
+
+  /* 외부 대시보드에서 넘겨준 높이가 있으면 그대로 따른다. */
+  .nps-header, .bonds-header { margin: 0 0 8px; align-items: center; gap: 4px; }
+  .nps-header h2, .bonds-header h2 { font-size: 18px; margin: 0; }
+  .nps-refresh, .bonds-open, .bonds-refresh { padding: 9px; min-height: 36px; }
+  .bonds-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px; }
+  .bonds-tab { font-size: 12px; min-height: 38px; padding: 4px 0; border-radius: 9px; }
+  .nps-frame:not(.vc-auto-height) { height: calc(100dvh - 198px - env(safe-area-inset-bottom,0px)); }
+  .bonds-frame:not(.vc-auto-height) { height: calc(100dvh - 246px - env(safe-area-inset-bottom,0px)); }
 }

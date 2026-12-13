@@ -153,7 +153,8 @@ function _mdCardHtml(code, catalog, dataMap, variant) {
     const frameHtml = _mdIndexFrameHtml(code, MD_INDEX_DISPLAY_LABELS[code] || label);
     if (frameHtml) {
       return `<div class="md-hero-card md-index-card">`
-        + `<div class="md-index-quote" data-index-code="${escapeHtml(code)}">${_mdIndexQuoteHtml(code, d)}</div>`
+        + `<div class="md-index-choice"><div class="md-index-quote" data-index-code="${escapeHtml(code)}">${_mdIndexQuoteHtml(code, d)}</div>`
+        + `<button type="button" aria-label="${escapeHtml(code)} 차트와 수급 보기" data-chart-code="${escapeHtml(code)}"></button></div>`
         + frameHtml + flowSlot + `</div>`;
     }
     return `<div class="md-hero-card">`
@@ -927,7 +928,16 @@ function _mdRenderDashboard(catalog, dataMap) {
     const html = _mdSectionHtml(category, codes, catalog, dataMap, isHero ? 'hero' : 'list');
     (isHero || MD_MAIN_CATEGORIES.includes(category) ? main : rail).push(html);
   }
+  const selected = mainEl.querySelector('.md-index-choice [aria-pressed="true"]')?.dataset.chartCode;
   mainEl.innerHTML = main.join('');
+  // 두 지수의 호가는 모두 유지한다. 차트 전환 시 iframe을 다시 로드하지 않는다.
+  const choices = mainEl.querySelectorAll('.md-index-choice button');
+  if (choices.length === 2 && choices[0].closest('.md-hero').children.length === 2) {
+    choices[0].closest('.md-hero').classList.add('md-paired');
+    const select = code => choices.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.chartCode === code)));
+    select(selected || choices[0].dataset.chartCode);
+    choices.forEach(btn => btn.addEventListener('click', () => select(btn.dataset.chartCode)));
+  }
   railEl.innerHTML = rail.join('');
   _mdWireHyperliquidToggle(catalog, dataMap);
   if (bondCodes) _mdRenderBonds(bondCodes, catalog, dataMap);

@@ -204,6 +204,12 @@ JS 판정(`isCompactMobileViewport`, 간편 모드)과 CSS 모바일 셸은 같�
 창이 스크롤하므로 `.main`을 스크롤 컨테이너로 만들지 않는다(`overflow-x: clip`).
 그래야 헤더·표 머리행 sticky가 붙는다.
 
+- 폭 760px 이하에서 `app-main.js`의 `initPhoneNavigation()`은 종목 분석의 최근·관심 목록을
+  검색창 아래로 옮기고, 화면이 넓어지면 같은 목록을 사이드바로 돌려놓는다.
+  `.phone-sections` 버튼의 `data-jump`에는 같은 부모 아래의 대상 선택자를 지정한다.
+  화면에 표시되는 구간만 메뉴에 남기며 알림 창에서는 창 내부만 스크롤한다.
+  투자정보의 차트 전환은 iframe을 유지한다. 종목 분석에서 처음 차트를 확대할 때는
+  `loadEcharts()` 완료 후에도 확대 창이 열려 있는지 확인한다.
 - 간편 모드(`body.pf-mobile-simple`, 기본 ≤760px): 폭에 따라 열이 늘어난다.
   350px 미만은 현재가를 빼고, 600px부터 매입가·수량·비중, 700px부터 배당수익률,
   820px부터 배당액을 보인다. `mobile-overrides.css`에는 숨김 규칙만 두므로 사용자가
