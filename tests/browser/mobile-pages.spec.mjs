@@ -32,7 +32,14 @@ test('투자정보의 두 시세를 유지하며 차트 전환, 섹션 끝 이�
   await expect(kospi).toBeVisible();
   await expect(kosdaq).toBeHidden();
   const original = await kospi.elementHandle();
+  const basis = page.locator('.md-index-basis:visible');
+  await expect(basis.locator('summary')).toContainText('장외 추정치');
+  await basis.locator('summary').tap();
+  await page.evaluate(() => _mdApplyIndicators({ KOSPI: { value: '3,000', as_of: '2026-10-23T10:00:05+09:00' } }));
+  await expect(basis.locator('small')).toBeVisible();
+  await expect(basis.locator('small')).toContainText('10:00:05');
   await page.locator('[data-chart-code=KOSDAQ]').tap();
+  await expect(basis.locator('summary')).toContainText('KOSDAQ');
   await expect(kosdaq).toBeVisible();
   await expect(kospi).toBeHidden();
   await expect(page.locator('.md-index-quote:visible')).toHaveCount(2);

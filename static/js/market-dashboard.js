@@ -152,9 +152,16 @@ function _mdCardHtml(code, catalog, dataMap, variant) {
     const flowSlot = `<div class="md-card-flow" data-flow-code="${escapeHtml(String(code))}">${_cardFlowHtml(flow)}</div>`;
     const frameHtml = _mdIndexFrameHtml(code, MD_INDEX_DISPLAY_LABELS[code] || label);
     if (frameHtml) {
+      const kospi = code === 'KOSPI';
+      const chart = kospi ? 'eKOSPI 차트 · 장외 추정치' : 'KOSDAQ 차트';
+      const note = kospi
+        ? '위 시세는 KOSPI 현물입니다. 아래 eKOSPI는 장중에는 KOSPI를, 장외에는 EWYUSDT 선물로 환산한 추정치를 보여 줍니다.'
+        : '위 시세와 아래 차트는 별도로 갱신되어 조회 시각과 등락 기준이 다를 수 있습니다.';
       return `<div class="md-hero-card md-index-card">`
         + `<div class="md-index-choice"><div class="md-index-quote" data-index-code="${escapeHtml(code)}">${_mdIndexQuoteHtml(code, d)}</div>`
         + `<button type="button" aria-label="${escapeHtml(code)} 차트와 수급 보기" data-chart-code="${escapeHtml(code)}"></button></div>`
+        + `<details class="md-index-basis"><summary>${chart}<span>시세 기준</span></summary>`
+        + `<p>${note}</p><small>${escapeHtml(_mdQuoteTime(d))}</small></details>`
         + frameHtml + flowSlot + `</div>`;
     }
     return `<div class="md-hero-card">`
@@ -167,11 +174,16 @@ function _mdCardHtml(code, catalog, dataMap, variant) {
     + `<span class="md-row-val">${valHtml}</span>${rowChgHtml}</div>`;
 }
 
+function _mdQuoteTime(row) {
+  if (!row?.as_of) return '';
+  const at = new Date(row.as_of);
+  return Number.isFinite(at.getTime()) ? `시세 기준: ${at.toLocaleString('ko-KR', {timeZone:'Asia/Seoul'})} KST` : '';
+}
+
 function _mdIndexQuoteHtml(code, data) {
   const row = data || {};
   const change = _mdChange(row);
-  const at = row.as_of ? new Date(row.as_of) : null;
-  const title = at && Number.isFinite(at.getTime()) ? `시세 기준: ${at.toLocaleString('ko-KR', {timeZone:'Asia/Seoul'})} KST` : '';
+  const title = _mdQuoteTime(row);
   const status = row._stale ? '갱신 지연' : row.update_mode === 'polling' ? `${row.refresh_seconds}초 갱신` : '조회 시세';
   return `<span>${escapeHtml(code)}</span><strong class="md-index-value">${escapeHtml(String(row.value || '-'))}</strong>`
     + `<span class="md-chg ${change.cls}">${escapeHtml(change.text || '-')}</span>`
@@ -182,7 +194,10 @@ function _mdApplyIndicators(data) {
   _mdLastDataMap = mergeMarketIndicatorMap(_mdLastDataMap, data);
   document.querySelectorAll('.md-index-quote[data-index-code]').forEach(el => {
     const code = el.dataset.indexCode;
-    if (data?.[code]) el.innerHTML = _mdIndexQuoteHtml(code, _mdLastDataMap[code]);
+    if (!data?.[code]) return;
+    el.innerHTML = _mdIndexQuoteHtml(code, _mdLastDataMap[code]);
+    const time = el.closest('.md-index-card')?.querySelector('.md-index-basis small');
+    if (time) time.textContent = _mdQuoteTime(_mdLastDataMap[code]);
   });
   document.querySelectorAll('.md-row[data-indicator-code]').forEach(el => {
     const code = el.dataset.indicatorCode;

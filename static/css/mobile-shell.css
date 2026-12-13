@@ -319,4 +319,5 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 @media (max-width: 359px) {
   .phone-sections button { font-size: 12px; }
   .header .mobile-brand-name { font-size: 13px; }
+  .header .mobile-login { padding-inline: 8px; }
 }
