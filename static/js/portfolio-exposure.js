@@ -217,11 +217,13 @@ function _pfXrayRisk(data) {
   }
   const rows = risk.rows || [];
   const scale = Math.max(1e-9, ...rows.map(item => Math.abs(Number(item.risk_contribution_pct) || 0)));
+  // NAV β: 각 포지션 일간 수익률을 전체 NAV 기준가(분배금 재투자) 수익률에 회귀한 기울기.
+  const navBeta = risk.nav_beta || null;
   const meter = item => {
     const value = Number(item.risk_contribution_pct) || 0;
     return _pfXrayMeter([{ value: Math.abs(value) }], scale, { negative: value < 0 });
   };
-  const row = item => `<tr><th scope="row">${escapeHtml(item.name)} <small>${escapeHtml(item.code)}${item.proxy_code ? ` · ${escapeHtml(item.proxy_code)} 대용` : ''}</small></th><td class="pf-xray-meter-cell">${meter(item)}<strong>${_pfXrayPct(item.risk_contribution_pct, { signed: true })}</strong></td><td>${_pfXrayPct(item.weight_pct)}</td><td>${_pfXrayPct(item.volatility_pct)}</td></tr>`;
+  const row = item => `<tr><th scope="row">${escapeHtml(item.name)} <small>${escapeHtml(item.code)}${item.proxy_code ? ` · ${escapeHtml(item.proxy_code)} 대용` : ''}</small></th><td class="pf-xray-meter-cell">${meter(item)}<strong>${_pfXrayPct(item.risk_contribution_pct, { signed: true })}</strong></td><td>${_pfXrayPct(item.weight_pct)}</td><td>${_pfXrayPct(item.volatility_pct)}</td>${navBeta ? `<td class="pf-xray-nav-beta">${_pfXrayNum(item.nav_beta)}</td>` : ''}</tr>`;
   const reasons = {};
   (risk.excluded || []).forEach(item => {
     const label = PF_XRAY_RISK_REASON[item.reason] || item.reason;
@@ -236,9 +238,12 @@ function _pfXrayRisk(data) {
   const proxyNote = proxyCount
     ? `<p class="pf-xray-note" id="pfXrayRiskProxy">금·가상자산 ${proxyCount}종목은 일봉 이력이 없어 Yahoo 대용 시세(금 선물, 달러 코인 시세)를 원화로 환산했습니다. KRX 금·업비트 프리미엄 변동은 빠집니다.</p>`
     : '';
+  const navBetaNote = navBeta
+    ? `<p class="pf-xray-note" id="pfXrayNavBeta">NAV β는 각 포지션의 일간 수익률을 전체 NAV 총수익 기준가에 견준 베타입니다(${escapeHtml(navBeta.start_date)} ~ ${escapeHtml(navBeta.end_date)}, ${Number(navBeta.sample_returns)}일). 현재 비중 모델의 NAV β ${_pfXrayNum(navBeta.portfolio_beta)}, 실제 NAV와의 상관 ${_pfXrayNum(navBeta.correlation)}.</p>`
+    : '';
   const heatmap = _pfXrayHeatmap(risk.correlation);
   return `<p class="pf-xray-meta">${escapeHtml(risk.start_date)} ~ ${escapeHtml(risk.end_date)} · 수익률 표본 ${Number(risk.sample_returns)}일 · 분산 비율 ${_pfXrayNum(risk.diversification_ratio)} · 가중 평균 상관 ${_pfXrayNum(risk.implied_avg_correlation)}${excluded ? ` · 제외 ${excluded}` : ''}</p>
-    <div class="pf-xray-risk${heatmap ? '' : ' is-single'}"><div class="pf-xray-risk-main">${_pfXrayTable('pfXrayRiskTable', '<th>포지션</th><th>위험 기여</th><th>모델 비중</th><th>변동성</th>', rows, row, { total: risk.modeled_count || rows.length })}</div>${heatmap}</div>${foreignNote}${proxyNote}`;
+    <div class="pf-xray-risk${heatmap ? '' : ' is-single'}"><div class="pf-xray-risk-main">${_pfXrayTable('pfXrayRiskTable', `<th>포지션</th><th>위험 기여</th><th>모델 비중</th><th>변동성</th>${navBeta ? '<th title="전체 NAV 총수익 기준가 대비 베타">NAV β</th>' : ''}`, rows, row, { total: risk.modeled_count || rows.length })}</div>${heatmap}</div>${navBetaNote}${foreignNote}${proxyNote}`;
 }
 
 // 접어 두는 세부 내역. 요약 줄에 핵심 숫자를 먼저 보여 준다.

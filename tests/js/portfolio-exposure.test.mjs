@@ -256,6 +256,30 @@ test("위험 기여·상관을 그리고 표본 부족은 제외 사유로 드�
   assert.match(content().querySelector("#pfXrayHeatmap tbody th").textContent, /^1\. 에이$/);
 });
 
+test("NAV β 가 오면 위험 기여 표에 열과 표본 설명을 더하고, 없으면 열을 숨긴다", async () => {
+  const risk = {
+    ...PAYLOAD.risk,
+    rows: [
+      { ...PAYLOAD.risk.rows[0], nav_beta: 1.234 },
+      { ...PAYLOAD.risk.rows[1], nav_beta: null },
+    ],
+    nav_beta: { sample_returns: 230, start_date: "2025-11-20", end_date: "2026-11-06", portfolio_beta: 0.91, correlation: 0.87 },
+  };
+  const { w, content } = load(() => ok({ ...PAYLOAD, risk }));
+  await w.pfLoadExposurePanel();
+  const head = [...content().querySelectorAll("#pfXrayRiskTable thead th")].map((th) => th.textContent);
+  assert.equal(head.at(-1), "NAV β");
+  const rows = [...content().querySelectorAll("#pfXrayRiskTable tbody tr")];
+  assert.equal(rows[0].querySelector(".pf-xray-nav-beta").textContent, "1.23");
+  assert.equal(rows[1].querySelector(".pf-xray-nav-beta").textContent, "-");
+  assert.match(content().querySelector("#pfXrayNavBeta").textContent, /230일.*NAV β 0\.91.*상관 0\.87/);
+
+  const plain = load(() => ok(PAYLOAD));
+  await plain.w.pfLoadExposurePanel();
+  assert.equal(plain.content().querySelector(".pf-xray-nav-beta"), null);
+  assert.equal(plain.content().querySelector("#pfXrayNavBeta"), null);
+});
+
 test("해외 종목이 모델에 들면 원화 환산·종가 기준을 알리고 묵은 일봉은 제외 사유로 보인다", async () => {
   const risk = { ...PAYLOAD.risk, foreign_count: 3, excluded: [{ code: "OLD", reason: "stale_rows" }] };
   const { w, content } = load(() => ok({ ...PAYLOAD, risk }));

@@ -977,3 +977,44 @@ async def save_portfolio_groups_order(google_sub: str, group_names: list[str]):
             "UPDATE portfolio_groups SET sort_order = ? WHERE google_sub = ? AND group_name = ?",
             [(i, google_sub, name) for i, name in enumerate(group_names)],
         )
+
+
+async def get_known_stock_names(google_sub: str) -> tuple[dict[str, str], dict[str, str]]:
+    """(현재 보유 종목명, 과거 거래 기록의 종목명) — 보고서 등 과거 자료의 표시명 정렬용.
+
+    현재 이름은 ``user_portfolio`` (사용자가 고친 이름 포함). 과거 이름은 이미 정리된 종목을
+    위해 체결 원장(portfolio_trades)·증권사 주문·실현손익·선물 롤오버에서 가장 최근 값을 모은다.
+    선물 롤오버는 기초자산 이름과 월물로 ``<기초자산> F YYYYMM`` 을 만든다(잔고 표시명과 같은 꼴).
+    """
+    db = await get_db()
+    cursor = await db.execute(
+        "SELECT stock_code, stock_name FROM user_portfolio WHERE google_sub = ?",
+        (google_sub,),
+    )
+    current = {
+        row["stock_code"]: str(row["stock_name"]).strip()
+        for row in await cursor.fetchall()
+        if row["stock_name"] and str(row["stock_name"]).strip()
+    }
+    history: dict[str, str] = {}
+    # 오래된 것부터 읽어 덮어쓰므로 가장 최근 이름이 남는다. 앞 출처일수록 우선순위가 낮다.
+    queries = (
+        """SELECT 'KRFUT_' || near_code AS stock_code,
+                  TRIM(underlying_name) || ' F ' || near_month AS stock_name
+           FROM futures_rollovers WHERE google_sub = ? AND COALESCE(underlying_name, '') != ''
+           UNION ALL
+           SELECT 'KRFUT_' || far_code, TRIM(underlying_name) || ' F ' || far_month
+           FROM futures_rollovers WHERE google_sub = ? AND COALESCE(underlying_name, '') != ''""",
+        "SELECT stock_code, stock_name FROM broker_realized_pnl WHERE google_sub = ? ORDER BY trade_date, id",
+        "SELECT stock_code, stock_name FROM broker_orders WHERE google_sub = ? ORDER BY created_at",
+        """SELECT stock_code, json_extract(result_json, '$.stock_name') AS stock_name
+           FROM portfolio_trades WHERE google_sub = ? ORDER BY id""",
+    )
+    for sql in queries:
+        cursor = await db.execute(sql, (google_sub,) * sql.count("?"))
+        for row in await cursor.fetchall():
+            code = str(row["stock_code"] or "").strip()
+            name = str(row["stock_name"] or "").strip()
+            if code and name and name != code:
+                history[code] = name
+    return current, history

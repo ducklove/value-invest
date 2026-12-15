@@ -339,3 +339,57 @@ async def test_generate_route_validates_and_saves(temp_db):
     assert out["period_type"] == "monthly"
     assert out["report"]["period"]["key"] == "2026-06"
     assert out["report"]["cashflows"]["net_cashflow"] == 150_000
+
+
+def test_display_names_prefer_portfolio_then_history_and_derive_expired_futures():
+    from services.portfolio import display_names
+
+    current = {"AAA": "에이 (내 이름)", "KRFUT_KA4871000": "미래에셋증 F 202701"}
+    history = {"AAA": "에이 옛이름", "BBB": "비비비", "KRFUT_KAC96C000": "한화 F 202612"}
+    names = display_names.resolve(
+        {"AAA", "BBB", "KRFUT_KA486B000", "KRFUT_KAC96C000", "KRFUT_KZZZ6B000", "ZZZ"}, current, history,
+    )
+    assert names["AAA"] == "에이 (내 이름)"
+    assert names["BBB"] == "비비비"
+    # 만기로 사라진 월물: 같은 상품(KA48)의 현재 월물 이름에서 월물만 바꾼다.
+    assert names["KRFUT_KA486B000"] == "미래에셋증 F 202611"
+    assert names["KRFUT_KAC96C000"] == "한화 F 202612"
+    assert "KRFUT_KZZZ6B000" not in names and "ZZZ" not in names
+
+    report = {"rows": [{"stock_code": "BBB", "stock_name": "BBB"}, {"stock_code": "ZZZ", "stock_name": "ZZZ"}],
+              "top": {"stock_code": "AAA", "stock_name": "에이", "value": 1}}
+    display_names.relabel(report, names)
+    assert report["rows"][0]["stock_name"] == "비비비"
+    assert report["rows"][1]["stock_name"] == "ZZZ"
+    assert report["top"]["stock_name"] == "에이 (내 이름)"
+
+
+@pytest.mark.asyncio
+async def test_saved_period_report_reads_back_with_current_portfolio_names(temp_db):
+    await _seed_period_fixture()
+    db = await db_repo.get_db()
+    # 보유 중인 AAA·CCC 는 포트폴리오 이름, 정리한 BBB 는 체결 원장의 이름을 쓴다.
+    await db.executemany(
+        "INSERT INTO user_portfolio (google_sub, stock_code, stock_name, quantity, avg_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [("u1", "AAA", "에이 원래", 9, 90_000, "2026-01-01", "2026-01-01"), ("u1", "CCC", "씨씨씨", 5, 100_000, "2026-01-01", "2026-01-01")],
+    )
+    await db.execute(
+        "INSERT INTO portfolio_trades (google_sub, request_id, stock_code, fingerprint, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ("u1", "r1", "BBB", "f1", '{"stock_code": "BBB", "stock_name": "비 매도종목"}', "2026-06-20T00:00:00"),
+    )
+    await db.commit()
+
+    with patch.object(period_reports, "today_kst_date", return_value=date(2026, 7, 1)), \
+            patch.object(period_reports.foreign, "resolve_name", new=AsyncMock(return_value=None)):
+        saved = await period_reports.generate_and_save_period_report("u1", "monthly", "2026-06")
+    names = {row["stock_code"]: row["stock_name"] for row in saved["report"]["composition_changes"]["all"]}
+    assert names == {"AAA": "에이 원래", "BBB": "비 매도종목", "CCC": "씨씨씨"}
+
+    # 보고서를 만든 뒤 이름을 고쳐도 다시 읽으면 지금 이름이 보인다(JSON·마크다운 모두).
+    await db.execute("UPDATE user_portfolio SET stock_name = ? WHERE google_sub = ? AND stock_code = ?", ("에이 새이름", "u1", "AAA"))
+    await db.commit()
+    got = await period_reports.get_saved_period_report("u1", "monthly", "2026-06")
+    names = {row["stock_code"]: row["stock_name"] for row in got["report"]["composition_changes"]["all"]}
+    assert names["AAA"] == "에이 새이름"
+    assert got["source_hash"] == saved["source_hash"]
+    assert "에이 새이름" in got["report_md"] and "에이 원래" not in got["report_md"]

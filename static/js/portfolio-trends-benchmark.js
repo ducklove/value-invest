@@ -3,8 +3,8 @@
 // Split from static/js/portfolio-trends.js to keep trend features maintainable.
 let _benchCache = {};    // code -> [{date, close}]
 
-const _BENCH_COLORS = { KOSPI: '#e74c3c', SP500: '#2563eb', GOLD: '#f59e0b' };
-const _BENCH_LABELS = { KOSPI: '코스피', SP500: 'S&P 500', GOLD: '금' };
+const _BENCH_COLORS = { KOSPI: '#e74c3c', SP500: '#2563eb', GOLD: '#f59e0b', USDKRW: '#10b981' };
+const _BENCH_LABELS = { KOSPI: '코스피', SP500: 'S&P 500', GOLD: '금', USDKRW: '원/달러 환율' };
 
 function _getSelectedBenchmarks() {
   return Array.from(document.querySelectorAll('.pf-bench-chip input[value]:checked')).map(el => el.value);

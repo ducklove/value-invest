@@ -547,6 +547,7 @@ def compute_risk_model(
     min_history_ratio: float = MIN_HISTORY_RATIO,
     top_k: int = CORRELATION_TOP_K,
     invested_gross: float | None = None,
+    nav_rows: list[dict] | None = None,
 ) -> dict:
     """포지션별 위험 기여·변동성과 종목 간 상관.
 
@@ -556,6 +557,10 @@ def compute_risk_model(
 
     해외 시리즈는 국내 일봉의 거래일(국내 일봉이 없으면 해외 종가가 알려진 날들) 위에 마지막
     값을 이어 붙인 뒤 국내 시리즈와 같은 날짜 교집합에 들어간다.
+
+    ``nav_rows``: 사용자 NAV 이력([{date, nav, return_nav?}], 분배금 재투자 기준가를 우선).
+    주면 각 포지션의 NAV 지수 대비 베타(``nav_beta``)를 모델 표본 날짜와 NAV 날짜의 교집합 위
+    일간 수익률로 구한다.
     """
     rows: list[dict] = []
     gross_all = invested_gross if invested_gross is not None else sum(abs(p["value"]) for p in positions)
@@ -575,6 +580,7 @@ def compute_risk_model(
         "rows": [],
         "excluded": [],
         "correlation": None,
+        "nav_beta": None,
     }
     if closes is None and not foreign_closes:
         return empty
@@ -640,6 +646,8 @@ def compute_risk_model(
     var_p = _sample_cov(portfolio_returns, portfolio_returns, mean_p, mean_p)
     annual = math.sqrt(risk.TRADING_DAYS_PER_YEAR) * 100.0
 
+    nav_betas, nav_beta_meta = _nav_betas(modeled, weights, series, dates, nav_rows, min_returns)
+
     daily_sigmas: list[float] = []
     for i, position in enumerate(modeled):
         returns_i = position_returns[i]
@@ -654,6 +662,7 @@ def compute_risk_model(
             "weight_pct": _round(weights[i] * 100.0),
             "volatility_pct": _round(sigma_i * annual),
             "risk_contribution_pct": _round(weights[i] * cov_ip / var_p * 100.0) if var_p > 0 else None,
+            "nav_beta": nav_betas[i],
             "proxy_code": position.get("proxy_code")
             or (position["series_code"] if position["series_code"] != position["code"] else None),
         })
@@ -682,8 +691,54 @@ def compute_risk_model(
         "proxy_count": sum(1 for p in modeled if p["code"] in SPECIAL_SERIES_PROXIES),
         "rows": rows[:MAX_RISK_ROWS],
         "correlation": _correlation_matrix(rows, modeled, position_returns, top_k),
+        "nav_beta": nav_beta_meta,
     })
     return result
+
+
+def _nav_betas(
+    modeled: list[dict],
+    weights: list[float],
+    series: Mapping[str, list[tuple[str, float]]],
+    dates: list[str],
+    nav_rows: list[dict] | None,
+    min_returns: int,
+) -> tuple[list[float | None], dict | None]:
+    """포지션별 NAV 지수 대비 베타 ``Cov(r_i, r_nav) / Var(r_nav)``.
+
+    표본은 위험 모델 공통 날짜 중 NAV 기준가가 있는 날짜다. 같은 날짜 사이의 수익률끼리
+    비교하므로 NAV 스냅샷이 빠진 날은 다음 수익률에 합쳐진다. 표본이 ``min_returns`` 미만이거나
+    NAV 분산이 0 이면 전부 None. 메타의 ``portfolio_beta`` 는 현재 비중으로 만든 모델 포트폴리오의
+    베타(= Σ w_i β_i), ``correlation`` 은 그 모델과 실제 NAV 의 상관이다 — 낮으면 기간 중 구성이
+    많이 바뀌었거나 현금·청산 포지션 비중이 컸다는 뜻이다.
+    """
+    none = [None] * len(modeled)
+    nav_points = dict(risk.clean_series(nav_rows, "nav")) if nav_rows else {}
+    beta_dates = [day for day in dates if day in nav_points]
+    if len(beta_dates) < min_returns + 1 or len(beta_dates) < 3:
+        return none, None
+    nav_returns = _returns_on_dates(list(nav_points.items()), beta_dates)
+    mean_nav = _mean(nav_returns)
+    var_nav = _sample_cov(nav_returns, nav_returns, mean_nav, mean_nav)
+    if var_nav <= 0:
+        return none, None
+    betas: list[float | None] = []
+    model_returns = [0.0] * len(nav_returns)
+    for i, position in enumerate(modeled):
+        returns_i = _returns_on_dates(series[position["series_code"]], beta_dates)
+        for t, value in enumerate(returns_i):
+            model_returns[t] += weights[i] * value
+        betas.append(_round(_sample_cov(returns_i, nav_returns, None, mean_nav) / var_nav, 3))
+    mean_model = _mean(model_returns)
+    var_model = _sample_cov(model_returns, model_returns, mean_model, mean_model)
+    cov_model = _sample_cov(model_returns, nav_returns, mean_model, mean_nav)
+    return betas, {
+        "sample_returns": len(nav_returns),
+        "start_date": beta_dates[0],
+        "end_date": beta_dates[-1],
+        "portfolio_beta": _round(cov_model / var_nav, 3),
+        "correlation": _round(cov_model / math.sqrt(var_model * var_nav), 3) if var_model > 0 else None,
+    }
 
 
 def _correlation_matrix(
@@ -905,6 +960,7 @@ def build_exposure_report(
     account_id: str | None = None,
     min_returns: int = risk.MIN_BENCHMARK_RETURNS,
     min_history_ratio: float = MIN_HISTORY_RATIO,
+    nav_rows: list[dict] | None = None,
 ) -> dict:
     """포지션과 형제 데이터 → X-Ray 응답.
 
@@ -1248,6 +1304,7 @@ def build_exposure_report(
         min_returns=min_returns,
         min_history_ratio=min_history_ratio,
         invested_gross=sum(abs(v) for v in direct_values),
+        nav_rows=nav_rows,
     )
 
     return {

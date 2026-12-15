@@ -1,4 +1,4 @@
-"""Daily benchmark close-price history (KOSPI / SP500 / GOLD / ...).
+"""Daily benchmark close-price history (KOSPI / SP500 / GOLD / USDKRW / ...).
 
 Before this module, `/api/portfolio/benchmark-history` hit yfinance on every
 request. That worked until yfinance/Yahoo had a bad day and certain tickers
@@ -37,6 +37,7 @@ YF_TICKER: dict[str, str] = {
     "KOSPI": "^KS11",
     "SP500": "^GSPC",
     "GOLD":  "GC=F",
+    "USDKRW": "KRW=X",
 }
 
 # 포트폴리오 쪽 벤치마크 코드(services.portfolio.benchmarks 의 IDX_* 계열)와
@@ -46,6 +47,7 @@ SERIES_CODE_ALIASES: dict[str, str] = {
     "IDX_KOSPI": "KOSPI",
     "IDX_SP500": "SP500",
     "IDX_GOLD": "GOLD",
+    "FX_USDKRW": "USDKRW",
 }
 
 # How far back lazy backfill will try to reach on first request. Ten years
@@ -90,7 +92,7 @@ def series_code(code: str | None) -> str | None:
     """벤치마크 코드 → benchmark_daily 에 실제로 저장된 시리즈 코드.
 
     IDX_KOSPI 같은 포트폴리오 코드는 별칭으로 흡수하고, 추적하지 않는
-    코드(IDX_KOSDAQ, FX_* 등)는 None 을 돌려준다 — 호출부는 None 이면
+    코드(IDX_KOSDAQ, FX_EURKRW 등)는 None 을 돌려준다 — 호출부는 None 이면
     "벤치마크 비교 불가"로 처리해야 한다.
     """
     up = (code or "").strip().upper()
