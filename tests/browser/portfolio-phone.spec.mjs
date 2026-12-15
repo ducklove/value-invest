@@ -184,6 +184,13 @@ test('심층 분석 두 줄 메뉴로 16개 카드를 이동하고 차트의 날
         const card = await target.boundingBox();
         return card.y >= bar.y + bar.height - 1 && card.y < 620;
       }).toBe(true);
+      if (await link.getAttribute('href') === '#pfJournalWrap') {
+        // 상단 차트가 뒤늦게 채워져도 선택한 카드와 내비가 함께 남아야 한다.
+        const before = (await target.boundingBox()).y;
+        await page.locator('#pfNavChart').evaluate(el => { el.parentElement.style.height = '980px'; });
+        await expect.poll(async () => Math.abs((await target.boundingBox()).y - before)).toBeLessThan(2);
+        await expect(link).toHaveAttribute('aria-current', 'true');
+      }
       count++;
     }
   }
@@ -229,4 +236,37 @@ test('자산 관리 메뉴와 저장은 편집 중에도 보이고, 회전 후�
   await expect(page.locator('#pfHouseholdWealthChart')).toHaveAttribute('data-view','top1');
   await page.locator('[data-tab=holdings]').tap();
   await expect(save).toBeHidden();
+});
+
+test('심층 분석 기간 보고서의 보유 종목과 거래 항목을 가로 스크롤 없이 읽는다', async ({ page }) => {
+  await openHoldings(page, []);
+  const key = '2026-06';
+  const position = {
+    stock_name: '테스트 장기국채 인덱스 펀드', stock_code: '123456',
+    quantity: 15000, market_value: 1234567890, weight_pct: 21.5, gain_value: 12345678,
+  };
+  await page.route('**/api/portfolio/period-reports/periods*', route => route.fulfill({ json: {
+    monthly: [{ key, is_complete: true }], annual: [], defaults: { monthly: key },
+    saved: [{ period_type: 'monthly', period_key: key }],
+  }}));
+  await page.route('**/api/portfolio/period-reports/monthly/2026-06*', route => route.fulfill({ json: {
+    report: {
+      holdings: { end_snapshot: { positions: [position] } },
+      composition_changes: { top_buys: [{ ...position, quantity_change: 3500, trade_value_estimate: 12000000 }] },
+    },
+  }}));
+  await page.locator('[data-tab=performance]').tap();
+  await page.locator('#pfPeriodEndSnapshotToggle').tap();
+  const tables = page.locator('#pfPeriodReportContent .pf-period-report-table-wrap');
+  await expect(tables).toHaveCount(2);
+  await expect(tables.first()).toBeVisible();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const table of await tables.all()) {
+      expect(await table.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const name = table.locator('td').first();
+      await expect(name).toContainText(position.stock_name);
+      expect(await name.evaluate(el => getComputedStyle(el, '::before').content)).toContain('종목');
+    }
+  }
 });

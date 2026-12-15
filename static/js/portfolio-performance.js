@@ -101,9 +101,23 @@ function pfInitDeepNav() {
     // 스크롤 컨테이너가 화면 크기에 따라 달라서(창 또는 본문 영역) 캡처 단계에서 한 번에 받는다.
     document.addEventListener('scroll', queue, { capture: true, passive: true });
     window.addEventListener('resize', queue, { passive: true });
-    // 카드가 비동기로 채워지면 스크롤을 멈춘 상태에서도 현재 섹션이 달라질 수 있다.
+    // 폰에서 점프 직후 위쪽 차트가 늦게 커지면 선택한 카드가 화면 밖으로 밀린다.
+    // 사용자가 다른 곳으로 이동하기 전까지만 같은 위치를 유지한다.
+    let landing = null;
+    const release = () => { landing = null; };
+    for (const type of ['pointerdown', 'wheel', 'keydown', 'resize']) {
+      window.addEventListener(type, release, { passive: true, capture: true });
+    }
     if (typeof ResizeObserver === 'function') {
-      const resize = new ResizeObserver(queue);
+      const resize = new ResizeObserver(() => {
+        if (landing && (pfActiveTab !== 'performance' || window.scrollY !== landing.scrollY)) release();
+        if (landing && Math.abs(landing.target.getBoundingClientRect().top - landing.top) > 1) {
+          landing.target.scrollIntoView({ block: 'start' });
+          landing.scrollY = window.scrollY;
+          landing.top = landing.target.getBoundingClientRect().top;
+        }
+        queue();
+      });
       document.querySelectorAll('#pfPerformanceTab .pf-deep-section').forEach(el => resize.observe(el));
     }
     document.addEventListener('click', event => {
@@ -115,6 +129,7 @@ function pfInitDeepNav() {
       if (target && typeof _pfIsSimpleModeViewport === 'function' && _pfIsSimpleModeViewport()) {
         event.preventDefault();
         target.scrollIntoView({block:'start'});
+        landing = { target, scrollY: window.scrollY, top: target.getBoundingClientRect().top };
       }
       _pfDeepNavPinned = link;
       queue();

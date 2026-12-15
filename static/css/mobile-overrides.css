@@ -675,7 +675,6 @@ body.pf-mobile-simple .pf-table tfoot td:first-child { left: 0; z-index: 4; }
   #pfPerformanceTab .valuation-period-btns { gap:1px; }
   #pfPerformanceTab .valuation-period-btns button { min-height:32px; font-size:12px; padding-inline:8px; }
   #pfPerformanceTab .pf-mini-btn { min-height:34px; }
-  #pfPerformanceTab :is(.pf-ghost-tiles,.pf-risk-grid) { gap:5px; }
   #pfPerformanceTab :is(.pf-insight-form,.pf-insight-controls,.pf-ai-toolbar) > * { min-width:0; }
   #pfPerformanceTab :is(input,select,textarea) { max-width:100%; }
   #pfPerformanceTab :is(input,select,textarea):focus { font-size:16px; }
@@ -851,4 +850,27 @@ body.pf-mobile-simple .pf-table tfoot td:first-child { left: 0; z-index: 4; }
   .chart-modal-header { padding: 6px 8px 6px 14px; }
   .chart-modal-close { width: 40px; height: 40px; }
   .chart-modal-body { padding: 8px; }
+}
+
+/* 심층 분석 — 긴 원화 손익과 종목별 상관값을 세로 화면에서도 읽을 수 있게 한다. */
+@media (max-width: 540px) {
+  #pfPerformanceTab .pf-attribution-bars + .pf-chart-note { text-align: left; }
+  #pfPerformanceTab .pf-insight-summary:has(+ .pf-attribution-bars) { grid-template-columns: minmax(0, 1fr); }
+  #pfPerformanceTab .pf-insight-summary:has(+ .pf-attribution-bars) > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  #pfPerformanceTab .pf-insight-summary:has(+ .pf-attribution-bars) strong { margin: 0 0 0 auto; }
+  #pfPerformanceTab .pf-attribution-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    font-size: 12px;
+    row-gap: 5px;
+    margin-block: 14px;
+  }
+  #pfPerformanceTab .pf-attribution-track { grid-area: 2 / 1 / 3 / -1; height: 6px; }
+  #pfXrayHeatmap:not(:has(tr > :nth-child(8))) { min-width: 0; }
+  #pfXrayHeatmap th:first-child { position: sticky; left: 0; background: var(--surface); }
 }

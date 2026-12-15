@@ -105,8 +105,8 @@ function _pfPeriodReportEmpty() {
 function _pfRenderReportTable(rows, columns) {
   if (!Array.isArray(rows) || !rows.length) return '<div class="pf-risk-empty">표시할 행이 없습니다.</div>';
   return `<div class="pf-period-report-table-wrap"><table class="pf-period-report-table">
-    <thead><tr>${columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(row => `<tr>${columns.map(c => `<td>${c.render(row)}</td>`).join('')}</tr>`).join('')}</tbody>
+    <thead><tr>${columns.map(c => `<th scope="col"${c.text ? ' class="pf-report-text"' : ''}>${escapeHtml(c.label)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row => `<tr>${columns.map(c => `<td data-label="${escapeHtml(c.label)}"${c.text ? ' class="pf-report-text"' : ''}>${c.render(row)}</td>`).join('')}</tr>`).join('')}</tbody>
   </table></div>`;
 }
 
@@ -134,7 +134,7 @@ function _pfEndSnapshotSection(snapshot) {
   ).join('');
   const cols = [
     { label: '종목', render: r => `${escapeHtml(r.stock_name || r.stock_code)}<div class="pf-risk-sub">${escapeHtml(r.stock_code || '')}</div>` },
-    { label: '그룹', render: r => escapeHtml(r.group_name || '기타') },
+    { label: '그룹', text: true, render: r => escapeHtml(r.group_name || '기타') },
     { label: '수량', render: r => escapeHtml(_pfReportQty(r.quantity)) },
     { label: '평가액', render: r => escapeHtml(fmtKrw(r.market_value)) },
     { label: '비중', render: r => escapeHtml(fmtPct(r.weight_pct, false)) },
@@ -209,19 +209,19 @@ function _pfRenderPeriodReport(saved) {
   const groupRows = (allocation.groups || []).slice(0, 8);
   const compositionCols = [
     { label: '종목', render: r => `${escapeHtml(r.stock_name || r.stock_code)}<div class="pf-risk-sub">${escapeHtml(r.stock_code || '')}</div>` },
-    { label: '구분', render: r => `${escapeHtml(_pfCompositionActivityLabel(r.activity))}<div class="pf-risk-sub">${escapeHtml(_pfCompositionConfidenceLabel(r.confidence))}</div>` },
+    { label: '구분', text: true, render: r => `${escapeHtml(_pfCompositionActivityLabel(r.activity))}<div class="pf-risk-sub">${escapeHtml(_pfCompositionConfidenceLabel(r.confidence))}</div>` },
     { label: '수량 변화', render: r => escapeHtml(_pfReportQty(r.quantity_change)) },
     { label: '거래 추정', render: r => `<span class="${returnClass(r.trade_value_estimate)}">${escapeHtml(fmtKrw(r.trade_value_estimate))}</span>` },
     { label: '비중', render: r => `${escapeHtml(fmtPct(r.start_weight_pct, false))} → ${escapeHtml(fmtPct(r.end_weight_pct, false))}<div class="pf-risk-sub">${escapeHtml(fmtPct(r.weight_change_ppt, true))}p</div>` },
   ];
   const holdingCols = [
     { label: '종목', render: r => `${escapeHtml(r.stock_name || r.stock_code)}<div class="pf-risk-sub">${escapeHtml(r.stock_code || '')}</div>` },
-    { label: '상태', render: r => escapeHtml(r.status || '') },
+    { label: '상태', text: true, render: r => escapeHtml(r.status || '') },
     { label: '변화', render: r => `<span class="${returnClass(r.change_value)}">${escapeHtml(fmtKrw(r.change_value))}</span>` },
     { label: '종료 비중', render: r => escapeHtml(fmtPct(r.end_weight_pct, false)) },
   ];
   const groupCols = [
-    { label: '그룹', render: r => escapeHtml(r.group_name || '') },
+    { label: '그룹', text: true, render: r => escapeHtml(r.group_name || '') },
     { label: '비중', render: r => `${escapeHtml(fmtPct(r.start_weight_pct, false))} → ${escapeHtml(fmtPct(r.end_weight_pct, false))}` },
     { label: '변화', render: r => `<span class="${returnClass(r.weight_change_ppt)}">${escapeHtml(fmtPct(r.weight_change_ppt, true))}p</span>` },
     { label: '평가액 변화', render: r => escapeHtml(fmtKrw(r.change_value)) },
@@ -240,7 +240,7 @@ function _pfRenderPeriodReport(saved) {
     ${warnHtml}
     <div class="pf-risk-grid pf-period-report-grid">${cards.join('')}</div>
     <div class="pf-period-report-sections">
-      ${report.attribution && typeof pfAttributionHtml === 'function' ? `<section><h4>수익 원인 분해</h4>${pfAttributionHtml(report.attribution)}</section>` : ''}
+      ${report.attribution && typeof pfAttributionHtml === 'function' ? `<section class="pf-period-report-wide"><h4>수익 원인 분해</h4>${pfAttributionHtml(report.attribution)}</section>` : ''}
       ${_pfEndSnapshotSection(holdings.end_snapshot)}
       <section>
         <h4>매수·편입 구성 변화</h4>
