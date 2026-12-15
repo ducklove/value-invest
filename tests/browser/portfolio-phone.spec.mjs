@@ -184,6 +184,13 @@ test('심층 분석 두 줄 메뉴로 16개 카드를 이동하고 차트의 날
         const card = await target.boundingBox();
         return card.y >= bar.y + bar.height - 1 && card.y < 620;
       }).toBe(true);
+      if (await link.getAttribute('href') === '#pfJournalWrap') {
+        // 상단 차트가 뒤늦게 채워져도 선택한 카드와 내비가 함께 남아야 한다.
+        const before = (await target.boundingBox()).y;
+        await page.locator('#pfNavChart').evaluate(el => { el.parentElement.style.height = '980px'; });
+        await expect.poll(async () => Math.abs((await target.boundingBox()).y - before)).toBeLessThan(2);
+        await expect(link).toHaveAttribute('aria-current', 'true');
+      }
       count++;
     }
   }
