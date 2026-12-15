@@ -19,7 +19,7 @@ from repositories import portfolio as portfolio_repo
 from repositories import snapshots as snapshots_repo
 from services import stock_quotes
 from services.market.sources import close_price
-from services.portfolio import exposure, exposure_data, foreign, futures_quotes, quote_service, risk
+from services.portfolio import exposure, exposure_data, foreign, futures_quotes, nav_link, quote_service, risk
 from services.portfolio.identifiers import static_foreign_ticker
 from services.portfolio.time_windows import today_kst_date
 
@@ -242,11 +242,12 @@ async def _build_report(google_sub: str, account_id: str | None) -> dict:
     series_codes = exposure.required_series_codes(positions, pair_map)
     sub_codes = exposure.holdco_subsidiary_codes(positions, holdco_map, pair_map, company_map)
     missing_subs = [code for code in sub_codes if code not in quotes]
-    (closes, closes_as_of), (foreign_closes, foreign_meta), sub_quotes, instrument_types = await asyncio.gather(
+    (closes, closes_as_of), (foreign_closes, foreign_meta), sub_quotes, instrument_types, nav_rows = await asyncio.gather(
         _load_closes(series_codes),
         _load_foreign_closes(positions),
         _quotes_for(missing_subs),
         exposure_data.load_instrument_types(exposure.foreign_symbols_needing_type(positions, etf_map)),
+        nav_link.get_nav_history(google_sub),
     )
     for position in positions:
         position["instrument_type"] = instrument_types.get(exposure.etf_lookup_key(position["code"]))
@@ -266,6 +267,7 @@ async def _build_report(google_sub: str, account_id: str | None) -> dict:
         sources=_sources(etf, holdco, pairs, company, closes_as_of, closes is not None, foreign_meta),
         holdco_as_of=holdco.get("as_of"),
         account_id=account_id,
+        nav_rows=nav_rows,
     )
     report["computed_at"] = now_iso()
     return report

@@ -185,6 +185,46 @@ def _rows(prices, dates=DATES):
     return [{"date": d, "close": p} for d, p in zip(dates, prices, strict=True)]
 
 
+def test_risk_model_nav_beta_regresses_positions_on_nav_returns():
+    positions = [
+        {"code": "A", "name": "에이", "value": 750.0, "series_code": "A"},
+        {"code": "B", "name": "비", "value": 250.0, "series_code": "B"},
+    ]
+    # NAV 총수익 기준가(return_nav)가 B 와 똑같이 움직인다 → β_B = 1, β_A = Cov(A,B)/Var(B) = -2.5/3.
+    # 분배로 낮아진 실제 nav 가 아니라 return_nav 를 써야 한다.
+    nav_rows = [
+        {"date": d, "nav": 1000.0 - i * 50, "return_nav": p * 5}
+        for i, (d, p) in enumerate(zip(DATES, PRICES_B, strict=True))
+    ]
+    nav_rows.append({"date": "2026-01-08", "nav": 1000.0, "return_nav": 1000.0})  # 모델 표본 밖 날짜는 무시
+    result = exposure.compute_risk_model(
+        positions, {"A": _rows(PRICES_A), "B": _rows(PRICES_B)},
+        min_returns=3, min_history_ratio=0.5, nav_rows=nav_rows,
+    )
+    by_code = {row["code"]: row for row in result["rows"]}
+    assert by_code["B"]["nav_beta"] == approx(1.0, 1e-3)
+    assert by_code["A"]["nav_beta"] == approx(-0.8333, 1e-3)
+    meta = result["nav_beta"]
+    assert meta["sample_returns"] == 3
+    assert (meta["start_date"], meta["end_date"]) == ("2026-01-02", "2026-01-07")
+    # 모델 β = Σ w_i β_i = 0.75×(-0.8333) + 0.25×1 = -0.375
+    assert meta["portfolio_beta"] == approx(-0.375, 1e-3)
+    # 모델 수익률 분산 1.6875, 공분산 = -1.125 → 상관 = -1.125 / sqrt(1.6875×3)
+    assert meta["correlation"] == approx(-1.125 / math.sqrt(1.6875 * 3), 1e-3)
+
+
+def test_risk_model_nav_beta_is_null_without_enough_nav_overlap():
+    positions = [{"code": "A", "name": "에이", "value": 1.0, "series_code": "A"}]
+    closes = {"A": _rows(PRICES_A)}
+    nav_rows = [{"date": DATES[0], "nav": 1000.0}, {"date": DATES[3], "nav": 1010.0}]
+    result = exposure.compute_risk_model(positions, closes, min_returns=3, min_history_ratio=0.5, nav_rows=nav_rows)
+    assert result["available"] is True
+    assert result["nav_beta"] is None
+    assert result["rows"][0]["nav_beta"] is None
+    no_nav = exposure.compute_risk_model(positions, closes, min_returns=3, min_history_ratio=0.5)
+    assert no_nav["nav_beta"] is None and no_nav["rows"][0]["nav_beta"] is None
+
+
 def test_risk_model_hand_calculated_contributions_and_correlation():
     positions = [
         {"code": "A", "name": "에이", "value": 750.0, "series_code": "A"},

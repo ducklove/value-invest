@@ -10,6 +10,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import logging
 import math
 import re
 from datetime import date, datetime
@@ -17,8 +18,10 @@ from typing import Any
 
 from repositories import portfolio_reports as reports_repo
 from repositories import snapshots as snapshots_repo
-from services.portfolio import attribution, foreign, identifiers, nav_link, risk
+from services.portfolio import attribution, display_names, foreign, identifiers, nav_link, risk
 from services.portfolio.time_windows import today_kst_date
+
+logger = logging.getLogger(__name__)
 
 # v3: holdings.end_snapshot(기간 종료 시점 전체 보유 스냅샷) 추가.
 SCHEMA_VERSION = 4
@@ -1150,6 +1153,8 @@ async def build_period_report(
         "attribution": report["attribution"],
     }
     report["source_hash"] = _source_hash(source_payload)
+    # 해시는 원자료 기준이다. 표시명은 그 뒤에 포트폴리오 이름으로 맞춘다(이름만 고쳐도 해시 불변).
+    await display_names.apply_portfolio_names(google_sub, report)
     return report
 
 
@@ -1170,7 +1175,15 @@ async def get_saved_period_report(
 ) -> dict[str, Any] | None:
     pt = normalize_period_type(period_type)
     period_bounds(pt, period_key)
-    return await reports_repo.get_period_report(google_sub, pt, str(period_key).strip())
+    saved = await reports_repo.get_period_report(google_sub, pt, str(period_key).strip())
+    if saved and isinstance(saved.get("report"), dict):
+        # 저장 당시 이름(코드 그대로인 정리 종목, 나중에 고친 이름)을 읽을 때마다 지금 이름으로 맞춘다.
+        await display_names.apply_portfolio_names(google_sub, saved["report"])
+        try:
+            saved["report_md"] = render_report_markdown(saved["report"])
+        except (KeyError, TypeError, ValueError):
+            logger.warning("기간 보고서 마크다운 재생성 실패 — 저장본 유지 (%s %s)", pt, period_key)
+    return saved
 
 
 async def list_saved_period_reports(

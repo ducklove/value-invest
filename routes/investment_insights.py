@@ -11,7 +11,7 @@ from core.deps import get_current_user
 from repositories import investment_insights as repo
 from repositories import journal
 from routes.response_models import AttributionResponse, RealizedTaxResponse, ThesesResponse
-from services.portfolio import attribution, ghost, realized_tax, theses
+from services.portfolio import attribution, display_names, ghost, realized_tax, theses
 from services.portfolio.time_windows import today_kst_date
 
 router = APIRouter()
@@ -96,9 +96,10 @@ async def get_attribution(request: Request, start: date | None = Query(None), en
     ending = end or today_kst_date()
     beginning = start or (ending-timedelta(days=30))
     try:
-        return await attribution.build_attribution(user, beginning.isoformat(), ending.isoformat())
+        result = await attribution.build_attribution(user, beginning.isoformat(), ending.isoformat())
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    return await display_names.apply_portfolio_names(user, result)
 
 
 @router.get("/api/portfolio/realized-tax", response_model=RealizedTaxResponse, response_model_exclude_unset=True)
