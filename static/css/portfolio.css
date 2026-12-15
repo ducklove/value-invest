@@ -967,17 +967,17 @@ button.pf-summary-card:focus-visible { outline: 2px solid var(--primary); outlin
 .pf-period-report-sections {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 12px;
+  gap: 24px;
+  margin-top: 24px;
 }
 .pf-period-report-sections section {
   min-width: 0;
 }
 .pf-period-report-sections h4 {
-  margin: 0 0 8px;
-  font-size: 13px;
+  margin: 0 0 12px;
+  font-size: 15px;
   line-height: 1.3;
-  font-weight: 800;
+  font-weight: 700;
 }
 .pf-period-report-table-wrap {
   overflow-x: auto;
@@ -986,16 +986,16 @@ button.pf-summary-card:focus-visible { outline: 2px solid var(--primary); outlin
 }
 .pf-period-report-table {
   width: 100%;
-  min-width: 420px;
   border-collapse: collapse;
   font-size: 12px;
 }
 .pf-period-report-table th,
 .pf-period-report-table td {
   border-bottom: 1px solid var(--border);
-  padding: 7px 8px;
-  text-align: left;
-  vertical-align: top;
+  padding: 10px;
+  text-align: right;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 .pf-period-report-table th {
   color: var(--text-secondary);
@@ -1132,9 +1132,9 @@ button.pf-summary-card:focus-visible { outline: 2px solid var(--primary); outlin
 }
 .pf-perf-months > .pf-perf-month-row:last-child { border-bottom: none; }
 @media (max-width: 768px) {
-  /* 폰에서는 평가액 메타를 접고 기간·수익률만 남긴다. */
+  /* 좁은 화면에서는 기간·수익률 아래에 평가액과 기준일을 놓는다. */
   .pf-perf-row { grid-template-columns: 16px minmax(0, 1fr) auto; }
-  .pf-perf-meta { display: none; }
+  #pfPerformanceTab .pf-perf-row .pf-perf-meta { grid-column: 2 / -1; justify-content: space-between; flex-wrap: wrap; gap: 4px; text-align: left; }
 }
 #pfPerformanceTab .pf-nav-chart-wrap,
 #pfPerformanceTab .pf-cashflow-section {
@@ -1248,7 +1248,8 @@ button.pf-summary-card:focus-visible { outline: 2px solid var(--primary); outlin
   user-select: none;
   transition: all .15s;
 }
-.pf-bench-chip input { display: none; }
+.pf-bench-chip input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.pf-bench-chip:has(input:focus-visible) { box-shadow: var(--ring); }
 .pf-bench-chip:has(input:checked) { background: var(--primary); color: #fff; border-color: var(--primary); }
 .pf-nav-returns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 #pfPerformanceTab .pf-nav-returns {
@@ -4028,11 +4029,11 @@ body.pf-heat-mode:not(.pf-mobile-simple) .pf-table tbody tr[data-heat-dir] > td.
   .pf-xray-fold > summary small { flex: 1 1 100%; margin-left: 16px; text-align: left; }
 }
 
-/* 심층 분석 탭 화면 정리(2026-11). 카드 15개를 네 묶음(.pf-deep-section)으로 나누고,
+/* 심층 분석 탭 화면 정리(2026-11). 카드 16개를 네 묶음(.pf-deep-section)으로 나누고,
    카드·제목·안내문·접이식·표의 모양을 이 탭 안에서 하나로 맞춘다. 위쪽의 카드별 규칙을
    덮어쓰므로 #pfPerformanceTab 로 범위를 좁혔고, mobile-overrides.css 의 같은 요소 규칙보다
    우선하므로 좁은 화면 값은 이 블록 끝의 미디어 쿼리에 둔다. */
-#pfPerformanceTab { gap: 18px; }
+#pfPerformanceTab { gap: 18px; counter-reset: deep; grid-template-columns: minmax(0, 1fr); }
 #pfPerformanceTab .pf-deep-head { padding: 2px 2px 0; border: 0; border-radius: 0; background: none; }
 #pfPerformanceTab .pf-deep-title h2 { font-size: 22px; letter-spacing: -0.01em; }
 #pfPerformanceTab .pf-deep-title span { font-size: 12.5px; font-weight: 500; }
@@ -4051,17 +4052,45 @@ body.pf-heat-mode:not(.pf-mobile-simple) .pf-table tbody tr[data-heat-dir] > td.
 #pfPerformanceTab .pf-deep-anchor-link.is-active { background: color-mix(in srgb, var(--primary) 13%, var(--surface)); color: var(--primary); }
 .pf-deep-anchors.is-spy .pf-deep-nav-group:not(.is-active) .pf-deep-anchor-link { display: none; }
 
-.pf-deep-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; scroll-margin-top: calc(var(--m-header-h, 0px) + 64px); }
+.pf-deep-section { counter-increment: deep; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; scroll-margin-top: calc(var(--m-header-h, 0px) + 64px); }
 .pf-deep-section + .pf-deep-section { margin-top: 14px; }
-.pf-deep-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0 2px; }
-.pf-deep-section-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; }
-.pf-deep-section-head h3::before { content: ""; width: 4px; height: 16px; border-radius: 2px; background: var(--primary); }
+.pf-deep-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 0 2px; }
+.pf-deep-section-head h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 20px; font-weight: 800; line-height: 1.3; letter-spacing: -0.01em; }
+.pf-deep-section-head h3::before {
+  content: counter(deep, decimal-leading-zero);
+  font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
 .pf-deep-section-head span { color: var(--text-secondary); font-size: 12.5px; line-height: 1.4; }
 #pfPerformanceTab .pf-nav-chart-wrap, #pfPerformanceTab .pf-cashflow-section { scroll-margin-top: calc(var(--m-header-h, 0px) + 64px); }
 
 /* 카드 공통 */
-#pfPerformanceTab .pf-analysis-card { padding: 18px 20px 20px; border-radius: var(--radius-xl); background: var(--surface); }
-#pfPerformanceTab .pf-nav-header { margin-bottom: 14px; }
+#pfPerformanceTab .pf-analysis-card { font-variant-numeric: tabular-nums; padding: 18px 20px 20px; border-radius: var(--radius-xl); background: var(--surface); }
+#pfPerformanceTab .pf-nav-header { flex-wrap: wrap; gap: 10px 16px; margin-bottom: 16px; }
+#pfPerformanceTab .pf-analysis-card > .pf-nav-header,
+#pfPerformanceTab #pfCashflowWrap > h3 {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+#pfPerformanceTab .pf-nav-header > .pf-chart-note { text-align: left; }
+#pfPerformanceTab .pf-analysis-card-primary { border-top: 3px solid var(--primary); }
+#pfPerformanceTab .pf-analysis-actions { margin-left: 0; }
+#pfPerformanceTab .pf-bench-chip:has(#pfNavYZero) { margin-left: 6px; border-radius: var(--radius-sm); }
+@media (min-width: 901px) {
+  #pfPerformanceTab .pf-nav-tall { height: clamp(310px, 42vh, 460px); }
+  #pfPerformanceTab .pf-nav-returns { gap: 4px; }
+  #pfPerformanceTab .pf-deep-nav-group { border-radius: var(--radius-md); box-shadow: none; }
+  #pfPerformanceTab .pf-deep-nav-group.is-active > .pf-deep-nav-section {
+    border-radius: var(--radius-sm);
+    background: var(--primary);
+    color: #fff;
+  }
+  #pfPerformanceTab .pf-deep-anchor-link { border-radius: var(--radius-sm); }
+  #pfPerformanceTab .pf-nav-ret-card:is(:hover,.is-active)[data-zoom-days] {
+    background: var(--hover);
+    border-color: var(--primary);
+  }
+}
 #pfPerformanceTab .pf-nav-header h3, #pfPerformanceTab .pf-cashflow-section > h3 { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 #pfPerformanceTab .pf-chart-note { font-size: 12px; font-weight: 400; }
 #pfPerformanceTab .pf-nav-header > div > .pf-chart-note { display: block; margin-top: 3px; text-align: left; }
@@ -4081,6 +4110,16 @@ body.pf-heat-mode:not(.pf-mobile-simple) .pf-table tbody tr[data-heat-dir] > td.
 #pfPerformanceTab details.pf-insight-method > p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.7; color: var(--text-secondary); }
 
 /* 요약 숫자 — 수익 분해·세금 카드의 큰 숫자를 칸으로 묶는다. 수익 분해 막대는 얇게. */
+#pfTaxWrap, #pfGhostWrap { container-type: inline-size; }
+@container (min-width: 1100px) {
+  #pfGhostWrap .pf-ghost-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (max-width: 445px) {
+  #pfGhostWrap .pf-ghost-tiles { grid-template-columns: minmax(0, 1fr); }
+}
+@container (min-width: 840px) {
+  #pfTaxWrap .pf-tax-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 #pfPerformanceTab .pf-insight-summary { gap: 1px; margin: 14px 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--border); overflow: hidden; font-size: 12px; color: var(--text-secondary); }
 #pfPerformanceTab .pf-insight-summary > div { min-width: 0; padding: 14px 16px; background: var(--surface); }
 #pfPerformanceTab .pf-insight-summary strong { margin-top: 4px; color: var(--text); font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -4089,11 +4128,116 @@ body.pf-heat-mode:not(.pf-mobile-simple) .pf-table tbody tr[data-heat-dir] > td.
 #pfPerformanceTab .pf-attribution-track i { border-radius: 0 4px 4px 0; }
 
 /* 연간 실적 — 평가액 변화와 기간 날짜가 붙어 보이지 않게 띄운다. */
-#pfPerformanceTab .pf-perf-meta { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
+#pfPerformanceTab .pf-perf-value { text-align: right; }
+#pfPerformanceTab .pf-perf-year-row { background: var(--surface-muted); font-size: 14px; }
+#pfPerformanceTab .pf-perf-year-row:hover { background: var(--hover); }
+@media (min-width: 769px) {
+  #pfPerformanceTab .pf-perf-row { grid-template-columns: 18px 118px 88px minmax(0, 1fr); padding: 11px 14px; }
+  #pfPerformanceTab .pf-perf-month-row .pf-perf-key { padding-left: 8px; font-weight: 600; }
+}
+#pfPerformanceTab .pf-perf-meta { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 10px; }
 #pfPerformanceTab .pf-perf-meta .pf-risk-sub { margin-top: 0; font-size: 11px; font-weight: 400; }
 
+/* 심층 분석 — 사이드바를 제외한 실제 카드 너비에 맞춰 배치한다. */
+#pfRiskContent, #pfPeriodReportContent, #pfExposureContent { container-type: inline-size; }
+#pfPerformanceTab .pf-risk-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+#pfPerformanceTab .pf-risk-grid .pf-nav-ret-card {
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+}
+#pfPerformanceTab .pf-risk-grid .pf-risk-sub {
+  white-space: normal;
+  word-break: keep-all;
+  font-size: 11px;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+/* 변동성과 최대 낙폭은 나란히 두 칸씩, 폰에서는 각각 한 줄씩 쓴다. */
+#pfRiskContent .pf-risk-grid > :nth-child(3) { grid-column: span 2; }
+@container (min-width: 736px) {
+  #pfRiskContent .pf-risk-grid:has(> :nth-child(12)) > :nth-child(-n+2) { grid-column: span 2; }
+}
+#pfPerformanceTab .pf-risk-grid .pf-nav-ret-label { font-size: 12px; }
+#pfPerformanceTab .pf-risk-grid .pf-nav-ret-value { margin-top: 5px; font-weight: 700; }
+@container (min-width: 960px) {
+  #pfRiskContent .pf-risk-grid:has(> :nth-child(12)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #pfRiskContent .pf-risk-grid:has(> :nth-child(12)) > :nth-child(-n+6) { grid-column: span 2; }
+  #pfPerformanceTab .pf-risk-grid .pf-nav-ret-value { font-size: 19px; }
+}
+@container (max-width: 735px) {
+  #pfPerformanceTab .pf-risk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #pfPerformanceTab .pf-risk-grid .pf-nav-ret-card { padding: 10px; }
+}
+#pfPerformanceTab :is(.pf-insight-table,.pf-period-report-table) thead th {
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 12px;
+}
+#pfPerformanceTab .pf-period-report-head { margin-bottom: 0; }
+#pfPeriodReportWrap .pf-period-report-controls > * { min-height: 34px; }
+#pfPeriodReportGenerateBtn { background: var(--primary); color: #fff; border-color: transparent; }
+#pfPeriodReportContent .pf-period-report-meta { font-weight: 500; gap: 6px 12px; }
+#pfPeriodReportContent .pf-period-report-meta span { background: none; padding: 0; border: 0; }
+#pfPeriodReportContent .pf-period-report-meta span:first-child { font-size: 14px; font-weight: 700; }
+#pfPeriodReportContent .pf-period-report-meta button { margin-left: auto; }
+#pfPeriodReportContent .pf-period-report-grid > :first-child {
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}
+.pf-period-report-table tr > :first-child,
+.pf-period-report-table tr > .pf-report-text {
+  text-align: left;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.pf-period-report-table tbody tr:hover { background: var(--surface-muted); }
+@container (max-width: 1050px) {
+  .pf-period-report-sections { grid-template-columns: minmax(0, 1fr); }
+  .pf-xray-risk { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 540px) {
+  .pf-period-report-table thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .pf-period-report-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    gap: 10px;
+  }
+  .pf-period-report-table tbody tr + tr { border-top: 1px solid var(--border); }
+  .pf-period-report-table tbody tr > td[data-label] {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    font-weight: 600;
+  }
+  .pf-period-report-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    margin-bottom: 3px;
+    color: var(--text-secondary);
+  }
+  .pf-period-report-table tr:has(> :nth-child(5):last-child) td:first-child { grid-column: 1 / -1; }
+  .pf-period-report-table td:first-child .pf-risk-sub { display: inline; margin-left: 6px; }
+  #pfExposureContent .pf-xray-risk .pf-xray-table :is(th,td) { padding: 9px 4px; font-size: 11px; }
+  #pfExposureContent .pf-xray-risk .pf-xray-table tbody th { white-space: normal; overflow-wrap: anywhere; }
+  #pfExposureContent .pf-xray-risk .pf-xray-table small { display: block; margin-left: 0; font-size: 10px; }
+}
+
 /* 표 머리글·행 강조 */
-#pfPerformanceTab .pf-insight-table thead th { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
 #pfPerformanceTab .pf-insight-table tbody tr:hover { background: var(--surface-muted); }
 
 @media (max-width: 900px) {

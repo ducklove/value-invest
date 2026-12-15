@@ -296,3 +296,20 @@ test("구버전(schema v2) 보고서 — 스냅샷 자리에 재생성 안내를
   assert.match(content.textContent, /생성\/갱신을 누르면 최신 형식으로/);
   assert.equal(w.document.getElementById("pfPeriodEndSnapshotBody"), null);
 });
+
+test("기간 보고서의 모바일 셀에 원래 열 이름을 유지한다", async () => {
+  const report = savedReport();
+  report.report.composition_changes.top_buys.push({ stock_name: "테스트", quantity_change: 10 });
+  const { w } = loadPanel({ report });
+  await w.pfLoadPeriodReportsPanel();
+  w.pfTogglePeriodEndSnapshot();
+  const tables = w.document.querySelectorAll(".pf-period-report-table");
+  assert.equal(tables.length, 2);
+  for (const table of tables) {
+    const headings = [...table.querySelectorAll('th[scope="col"]')].map(cell => cell.textContent);
+    for (const row of table.tBodies[0].rows) {
+      assert.deepEqual([...row.cells].map(cell => cell.dataset.label), headings);
+    }
+  }
+  w.close();
+});
