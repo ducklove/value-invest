@@ -142,6 +142,40 @@ class CalendarTests(TempDbMixin):
         self.assertEqual(result["summary"]["unknown_payment_count"], 1)
         self.assertFalse(any(e["stock_code"] == "CASH_USD" for e in result["events"]))
 
+    async def test_dividend_yield_uses_reference_or_latest_settlement_price(self):
+        async with transaction() as db:
+            await db.executemany(
+                "INSERT INTO portfolio_stock_snapshots(google_sub,date,stock_code,market_value,quantity,unit_price,currency,fx_rate)"
+                " VALUES ('u1',?,?,?,?,?,?,?)",
+                [("2026-08-29", "SCHP", 20 * 51430, 20, 51430, "USD", 1390),
+                 ("2026-09-09", "SCHP", 20 * 52000, 20, 52000, "USD", 1400),
+                 ("2026-09-09", "AGNC", 10 * 14000, 10, 14000, "USD", 1400)],
+            )
+        result = await self.build(months_back=1, months_forward=2)
+        schp = next(e for e in result["events"] if e["stock_code"] == "SCHP")
+        # 지난 배당(배당락 09-01): 기준 시점 이하 마지막 정산(08-29) 주가·환율. 0.0773×1390÷51430.
+        self.assertEqual((schp["dividend_yield_pct"], schp["yield_price_date"], schp["yield_basis"]), (0.21, "2026-08-29", "reference"))
+        agnc = next(e for e in result["events"] if e["stock_code"] == "AGNC" and e["date"] == "2026-10-09")
+        # 예정 배당: 최근 정산(09-09) 주가. 0.12×1400÷14000.
+        self.assertEqual((agnc["dividend_yield_pct"], agnc["yield_price_date"], agnc["yield_basis"]), (1.2, "2026-09-09", "latest"))
+
+    def test_dividend_yield_requires_recent_price_and_known_amount(self):
+        prices = cal._price_points([
+            {"date": "2026-08-01", "stock_code": "005930", "unit_price": 70000, "quantity": 3, "market_value": 210000},
+            {"date": "2026-09-08", "stock_code": "005930", "unit_price": None, "quantity": 2, "market_value": 150000},
+        ])
+        event = {"stock_code": "005930", "amount_per_share": 375, "currency": "KRW", "amount_status": "reported"}
+        # 단가가 없는 정산은 평가액÷수량(75,000원)으로 근사한다.
+        self.assertEqual(cal.dividend_yield(event, prices, {}, TODAY)["dividend_yield_pct"], 0.5)
+        # 기준 시점 이하 정산이 10일보다 오래되면 쓰지 않는다.
+        stale = cal.dividend_yield({**event, "reference_date": "2026-08-20"}, prices, {}, TODAY)
+        self.assertIsNone(stale["dividend_yield_pct"])
+        self.assertIsNone(cal.dividend_yield({**event, "amount_status": "unknown"}, prices, {}, TODAY)["dividend_yield_pct"])
+        # 외화 배당인데 정산 통화가 다르면 현재 환율, 그것도 없으면 None.
+        usd = {**event, "currency": "USD", "amount_per_share": 1}
+        self.assertEqual(cal.dividend_yield(usd, prices, {"USD": 1500}, TODAY)["dividend_yield_pct"], 2.0)
+        self.assertIsNone(cal.dividend_yield(usd, prices, {}, TODAY)["dividend_yield_pct"])
+
     async def test_missing_fx_keeps_native_and_reports_unconverted_amount(self):
         with patch("services.portfolio.fx.fx_rate_for_currency", AsyncMock(side_effect=FXUnavailableError("USD"))):
             result = await self.build()

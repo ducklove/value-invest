@@ -54,6 +54,7 @@ const FULL_PAYLOAD = {
       label: "배당기준일 (확정)", type: "record_date", amount_per_share: 361,
       currency: "KRW", shares: 10, expected_amount_krw: 3610, confirmed: true,
       dividend_basis_date: "2026-06-24", dividend_basis_rule: "krx_record_t2",
+      dividend_yield_pct: 0.62, yield_price_date: "2026-06-24", yield_basis: "reference",
       calculated_gross_amount: 3610, calculated_tax_amount: 555, calculated_net_amount: 3055 },
   ],
   monthly: [
@@ -126,7 +127,7 @@ test("월 행 렌더 — 합계는 fmtKrw 포맷, 이번 달 강조 + 기본 펼
   // 추정 휴리스틱 + 기준일 제외 안내문.
   assert.match(content.querySelector(".pf-divcal-help").textContent, /월 합계에서 제외/);
   const headers = [...juneList.querySelectorAll('thead th')].map(cell => cell.textContent);
-  assert.deepEqual(headers, ['배당기준일', '종목', '지급일', '주당 배당액', '수량', '배당총액', '세금', '실 수령액']);
+  assert.deepEqual(headers, ['배당기준일', '종목', '지급일', '주당 배당액', '배당률', '수량', '배당총액', '세금', '실 수령액']);
 });
 
 test('계좌 수령액과 세금이 달라도 표는 계산액을 쓰고 실제 수령액은 증권사 툴팁에만 있다', async () => {
@@ -206,6 +207,10 @@ test("이벤트 행 — 공시·수집 배지는 없이 계산값과 예상 일�
   assert.equal(ssec.querySelector(".pf-divcal-stock").textContent, "삼성전자");
   assert.doesNotMatch(ssec.textContent, /005930/);
   assert.equal(ssec.querySelector('.pf-divcal-per-share').textContent, '361원');
+  // 배당률: 주당 배당 ÷ 기준 시점 정산 주가. 없으면 '-'.
+  assert.equal(ssec.querySelector('.pf-divcal-yield').textContent, '0.62%');
+  assert.match(ssec.querySelector('.pf-divcal-yield span').getAttribute('title'), /기준 시점 정산 주가\(2026-06-24\)/);
+  assert.equal(aapl.querySelector('.pf-divcal-yield').textContent, '-');
   assert.equal(ssec.querySelector('.pf-divcal-quantity').textContent, '10주');
   assert.match(ssec.querySelector(".pf-divcal-gross").textContent, /3,610원/);
 

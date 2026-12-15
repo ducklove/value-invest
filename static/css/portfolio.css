@@ -1378,13 +1378,14 @@ tr.pf-rebal-row-breached td { background: rgba(220, 38, 38, 0.06); }
 .pf-divcal-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .pf-divcal-table th, .pf-divcal-table td { padding: 12px 10px; vertical-align: middle; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .pf-divcal-table thead th { background: var(--pf-divcal-hover); color: var(--text-secondary); font-size: 12px; font-weight: 700; white-space: nowrap; }
-.pf-divcal-table thead th:nth-child(1) { width: 17%; }
-.pf-divcal-table thead th:nth-child(2) { width: 21%; }
-.pf-divcal-table thead th:nth-child(3) { width: 15%; }
+.pf-divcal-table thead th:nth-child(1) { width: 16%; }
+.pf-divcal-table thead th:nth-child(2) { width: 19%; }
+.pf-divcal-table thead th:nth-child(3) { width: 14%; }
 .pf-divcal-table thead th:nth-child(4) { width: 10%; }
 .pf-divcal-table thead th:nth-child(5) { width: 6%; }
-.pf-divcal-table thead th:nth-child(6), .pf-divcal-table thead th:nth-child(8) { width: 11%; }
-.pf-divcal-table thead th:nth-child(7) { width: 9%; }
+.pf-divcal-table thead th:nth-child(6) { width: 6%; }
+.pf-divcal-table thead th:nth-child(7), .pf-divcal-table thead th:nth-child(9) { width: 11%; }
+.pf-divcal-table thead th:nth-child(8) { width: 7%; }
 .pf-divcal-table .pf-divcal-record-date { position: sticky; left: 0; z-index: 1; background: var(--surface); border-right: 1px solid var(--border); }
 .pf-divcal-table .pf-divcal-stock { font-weight: 400; }
 .pf-divcal-table thead th:first-child { position: sticky; left: 0; z-index: 2; background: var(--pf-divcal-hover); }

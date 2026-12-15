@@ -816,6 +816,21 @@ async def get_stock_holdings_from(google_sub: str, bound: str) -> list[dict]:
     return [dict(r) for r in await cursor.fetchall()]
 
 
+async def get_stock_prices_since(google_sub: str, since: str) -> list[dict]:
+    """since 이후 정산의 종목별 원화 주가: date, stock_code, unit_price, quantity, market_value, fx_rate, currency.
+
+    배당 캘린더의 배당률(주당 배당 ÷ 기준 시점 주가) 계산용. unit_price 가 없는 옛 정산은 호출부가
+    market_value / quantity 로 근사한다.
+    """
+    db = await get_db()
+    cursor = await db.execute(
+        "SELECT date, stock_code, unit_price, quantity, market_value, fx_rate, currency FROM portfolio_stock_snapshots"
+        " WHERE google_sub = ? AND date >= ? ORDER BY date",
+        (google_sub, since),
+    )
+    return [dict(r) for r in await cursor.fetchall()]
+
+
 async def get_held_codes_since(google_sub: str, since: str) -> list[dict]:
     """since 이후 정산에 보유(수량 > 0, 수량 미기록 정산은 평가액 > 0)로 남은 종목.
 

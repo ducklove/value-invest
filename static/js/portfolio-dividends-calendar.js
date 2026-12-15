@@ -86,6 +86,14 @@ function _pfDivCalValue(value, currency) {
     : '<span class="pf-divcal-unknown">미확인</span>';
 }
 
+// 배당률 = 주당 배당 ÷ 기준 시점(지난 일정) 또는 최근 정산(예정·예상) 주가. 1회 지급분이다.
+function _pfDivCalYieldHtml(ev) {
+  if (!_pfDivCalHasNumber(ev.dividend_yield_pct)) return '<span class="pf-divcal-unknown">-</span>';
+  const basis = ev.yield_basis === 'reference' ? '기준 시점' : '최근';
+  const title = `${basis} 정산 주가(${ev.yield_price_date || '-'}) 대비 1회 배당률`;
+  return `<span title="${escapeHtml(title)}">${Number(ev.dividend_yield_pct).toFixed(2)}%</span>`;
+}
+
 function _pfDivCalEventHtml(ev, todayIso) {
   const evidence = _pfDivCalPaymentEvidence(ev);
   const nhOnly = ev.date_status === 'nh';
@@ -115,6 +123,7 @@ function _pfDivCalEventHtml(ev, todayIso) {
     <th scope="row" class="pf-divcal-stock"><span class="pf-divcal-stock-name">${stockLinkHtml(ev.stock_code, escapeHtml(ev.stock_name || ev.stock_code))}${sold}</span>${_pfDivCalEstimateBadge(ev)}</th>
     <td class="pf-divcal-payment-date"><span class="pf-divcal-pay-day">${_pfDivCalDateHtml(payDay, actualPay ? {} : ev)}</span> ${actualPay ? _pfDivCalBrokerBadge(evidence) : ''}</td>
     <td class="pf-divcal-per-share pf-divcal-number">${hasPerShare ? _pfDivCalPerShare(ev) : '<span class="pf-divcal-unknown">미확인</span>'}</td>
+    <td class="pf-divcal-yield pf-divcal-number">${_pfDivCalYieldHtml(ev)}</td>
     <td class="pf-divcal-quantity pf-divcal-number">${quantity}</td>
     <td class="pf-divcal-gross pf-divcal-number">${_pfDivCalValue(ev.calculated_gross_amount, currency)}</td>
     <td class="pf-divcal-tax pf-divcal-number" title="${escapeHtml(taxTitle)}">${_pfDivCalValue(ev.calculated_tax_amount, currency)}</td>
@@ -140,7 +149,7 @@ function _pfDivCalMonthHtml(monthRow, eventsByMonth, todayMonth, todayIso) {
   const list = `<div class="pf-divcal-events" data-month-events="${escapeHtml(month)}" style="display:${open ? '' : 'none'};">
     <div class="pf-divcal-table-scroll" role="region" aria-label="${escapeHtml(_pfDivCalMonthLabel(month))} 배당 내역" tabindex="0">
       <table class="pf-divcal-table"><caption>${escapeHtml(_pfDivCalMonthLabel(month))} 배당 내역</caption>
-        <thead><tr>${['배당기준일', '종목', '지급일', '주당 배당액', '수량', '배당총액', '세금', '실 수령액'].map((name, index) => `<th scope="col"${index >= 3 ? ' class="pf-divcal-number"' : ''}>${name}</th>`).join('')}</tr></thead>
+        <thead><tr>${['배당기준일', '종목', '지급일', '주당 배당액', '배당률', '수량', '배당총액', '세금', '실 수령액'].map((name, index) => `<th scope="col"${index >= 3 ? ' class="pf-divcal-number"' : ''}>${name}</th>`).join('')}</tr></thead>
         <tbody>${events.map((ev) => _pfDivCalEventHtml(ev, todayIso)).join('')}</tbody>
       </table>
     </div>

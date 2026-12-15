@@ -57,7 +57,7 @@ test('배당 캘린더는 기준일·계산액·계좌 툴팁을 구분하고 �
   await expect(calendar).not.toContainText('입금 확인');
   await expect(calendar).not.toContainText('입금 미확인');
   await expect(calendar).not.toContainText('일부 입금');
-  await expect(calendar.locator('.pf-divcal-table thead th')).toHaveText(['배당기준일', '종목', '지급일', '주당 배당액', '수량', '배당총액', '세금', '실 수령액']);
+  await expect(calendar.locator('.pf-divcal-table thead th')).toHaveText(['배당기준일', '종목', '지급일', '주당 배당액', '배당률', '수량', '배당총액', '세금', '실 수령액']);
   for (const stock of ['호주단기채', '83188.HK']) {
     const row = calendar.locator('.pf-divcal-event').filter({ hasText: stock });
     await expect(row.locator('.pf-divcal-payment-date .broker')).toHaveText('NH');

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from bisect import bisect_right
 from datetime import date, timedelta
 
 from domain.dividend_calendar_display import display_values
@@ -39,6 +40,8 @@ from services.portfolio.time_windows import today_kst_date
 # 끝난 뒤 남은 시간에만 가져온다(_histories).
 SOLD_LOOKBACK_DAYS = 130
 _clock = time.monotonic
+# 배당률 기준 주가: 기준 시점(또는 오늘) 이전 정산이 이 일수보다 오래되면 쓰지 않는다(휴장·정산 누락 여유).
+YIELD_PRICE_MAX_GAP_DAYS = 10
 _POINT_FIELDS = ("holding_basis", "holding_as_of", "quantity_as_of", "quantity_unknown_reason", "reference_date",
                  "reference_rule", "reference_approximate")
 
@@ -100,6 +103,62 @@ def _monthly_aggregation(events: list[dict], months: list[tuple[int, int]]) -> l
                      "unconverted_count": sum(e["expected_amount_krw"] is None and not unknown
                                               for e, unknown in zip(payments, quantity_unknown))})
     return rows
+
+
+def _price_points(rows: list[dict]) -> dict[str, list[tuple[str, float, float | None, str | None]]]:
+    """정산 행 → 종목 identity 별 (날짜, 원화 주가, 환율, 통화) 오름차순. 같은 날 표기만 다른 행은 평가액 가중 평균."""
+    merged: dict[tuple[str, str], list[float]] = {}
+    meta: dict[tuple[str, str], tuple[float | None, str | None]] = {}
+    for row in rows:
+        day = str(row.get("date") or "")[:10]
+        quantity = float(row.get("quantity") or 0)
+        value = float(row.get("market_value") or 0)
+        price = float(row.get("unit_price") or 0) or (value / quantity if quantity > 0 else 0.0)
+        if not day or price <= 0:
+            continue
+        key = (holding_identity(row.get("stock_code")), day)
+        slot = merged.setdefault(key, [0.0, 0.0])
+        weight = quantity if quantity > 0 else 1.0
+        slot[0] += price * weight
+        slot[1] += weight
+        meta.setdefault(key, (float(row["fx_rate"]) if row.get("fx_rate") else None, row.get("currency")))
+    out: dict[str, list[tuple[str, float, float | None, str | None]]] = {}
+    for (identity, day), (total, weight) in sorted(merged.items(), key=lambda item: item[0][1]):
+        out.setdefault(identity, []).append((day, total / weight, *meta[(identity, day)]))
+    return out
+
+
+def dividend_yield(event: dict, prices: dict, rates: dict[str, float | None], today: date) -> dict:
+    """한 배당의 배당률(%) = 주당 배당 × 환율 ÷ 원화 주가.
+
+    지난 일정은 기준 시점(reference_date) 이하 마지막 정산 주가, 기준 시점이 오늘 이후인 일정(예정·예상)은 최근 정산
+    주가다. 환율은 같은 통화로 기록된 그 정산의 환율, 없으면 현재 환율이다. 구할 수 없으면 None.
+    """
+    empty = {"dividend_yield_pct": None, "yield_price_date": None, "yield_basis": None}
+    amount = event.get("amount_per_share")
+    points = prices.get(holding_identity(event.get("stock_code")))
+    if event.get("amount_status") == "unknown" or amount is None or float(amount) <= 0 or not points:
+        return empty
+    reference = str(event.get("reference_date") or "")[:10]
+    past = bool(reference) and reference < today.isoformat()
+    bound = reference if past else today.isoformat()
+    index = bisect_right([p[0] for p in points], bound) - 1
+    if index < 0:
+        return empty
+    day, price_krw, fx_rate, price_currency = points[index]
+    if (date.fromisoformat(bound) - date.fromisoformat(day)).days > YIELD_PRICE_MAX_GAP_DAYS:
+        return empty
+    currency = event.get("currency") or "KRW"
+    if currency == "KRW":
+        rate = 1.0
+    elif price_currency == currency and fx_rate and fx_rate > 0:
+        rate = fx_rate
+    else:
+        rate = rates.get(currency)
+    if not rate:
+        return empty
+    return {"dividend_yield_pct": round(float(amount) * rate / price_krw * 100.0, 2), "yield_price_date": day,
+            "yield_basis": "reference" if past else "latest"}
 
 
 async def _rate(currency: str) -> float | None:
@@ -234,6 +293,12 @@ async def build_calendar(google_sub: str, months_back: int = 2, months_forward: 
         events += [nh_payment_event(records[j]) for j in unlinked
                    if start.isoformat() <= str(records[j].get("date") or "") < end.isoformat()]
     events = [{**event, **display_values(event)} for event in events]
+    # 배당률 기준 주가: 지난 일정의 가장 이른 기준 시점(없으면 오늘)보다 여유일만큼 앞의 정산부터 읽는다.
+    refs = [str(e.get("reference_date"))[:10] for e in events if e.get("reference_date")]
+    price_since = min([*refs, today.isoformat()])
+    price_since = (date.fromisoformat(price_since) - timedelta(days=YIELD_PRICE_MAX_GAP_DAYS)).isoformat()
+    prices = _price_points(await snapshots_repo.get_stock_prices_since(google_sub, price_since)) if events else {}
+    events = [{**event, **dividend_yield(event, prices, rates, today)} for event in events]
     events.sort(key=lambda event: (event["date"], event["stock_code"]))
     monthly = _monthly_aggregation(events, months)
     return {"as_of": today.isoformat(), "months_back": months_back, "months_forward": months_forward,
