@@ -31,14 +31,15 @@ _MARKETS = {
 
 
 def parse_master(data: bytes) -> dict[str, dict]:
-    # 공식 m_gtsstock.h: CP949, 164바이트 고정 길이, 마지막 1바이트 LF.
-    if not data or len(data) % 164:
+    # 공식 m_gtsstock.h: 기존 164바이트와 후미 필드가 늘어난 166바이트 형식 모두 LF 포함.
+    width = data.find(b"\n") + 1
+    if width not in (164, 166) or len(data) % width:
         raise ValueError("NH 해외 종목마스터 레코드 길이 오류")
     result = {}
     ambiguous = set()
-    for start in range(0, len(data), 164):
-        row = data[start:start + 164]
-        if row[-1:] != b"\n":
+    for start in range(0, len(data), width):
+        row = data[start:start + width]
+        if row[-1:] != b"\n" or b"\n" in row[:-1]:
             raise ValueError("NH 해외 종목마스터 종단 오류")
         gic, symbol, market, currency = (row[a:b].decode("cp949").rstrip() for a, b in
                                        ((0, 15), (98, 110), (110, 113), (138, 141)))

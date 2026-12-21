@@ -227,3 +227,15 @@ async def test_scanner_reserves_second_connection_and_foreign_resumes_when_stopp
     assert states[0]["foreign"]["reason"] == "scanner_reserved"
     assert states[0]["foreign"]["requested"] == 1
     assert "foreign" not in states[1]
+
+
+def test_extended_master_preserves_balance_mapping(monkeypatch):
+    rows = [master_row(), master_row("VNMFUEVFVND", "FUEVFVND", "HSX", "VND")]
+    extended = b"".join(row[:-1] + b"NY\n" for row in rows)
+    parsed = overseas.parse_master(extended)
+    assert parsed == overseas.parse_master(b"".join(rows))
+    monkeypatch.setattr(overseas, "_instruments", parsed)
+    assert overseas.code_for_balance("VNMFUEVFVND", "VND") == "FUEVFVND.HM"
+    for invalid in (extended[:-1], rows[0] + extended, extended + rows[1], extended.replace(b"NY\n", b"NYX\n")):
+        with pytest.raises(ValueError):
+            overseas.parse_master(invalid)
