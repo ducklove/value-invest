@@ -158,7 +158,7 @@ def _stale(cache: MemoryTTLCache, key: str, limit: int) -> list[dict]:
 
 
 def _parse_sector_table(html: str) -> list[dict]:
-    """Parse 업종별 시세 (sise_group?type=upjong) into {name, change_pct, direction}.
+    """Parse 업종별 시세 (sise_group?type=upjong) into {name, code, change_pct, direction}.
 
     The page is a ``table.type_1`` of 업종명 · 전일대비(등락률) · 상승/보합/하락
     counts. Direction comes from the 등락률 sign (no .blind marker here). Pure.
@@ -181,8 +181,10 @@ def _parse_sector_table(html: str) -> list[dict]:
             else "down" if change_pct.startswith("-")
             else "flat"
         )
+        number = re.search(r"[?&]no=(\d+)", str(a.get("href") or ""))
         items.append({
             "name": a.get_text(strip=True),
+            "code": number.group(1) if number else "",
             "change_pct": change_pct,
             "direction": direction,
         })

@@ -122,3 +122,18 @@ test("가격 알림 목록: 여러 건(이상/이하)을 렌더한다", () => {
   assert.match(html, /현재가 60,000 이하/);
   assert.match(html, /saDelete\(1\)/);
 });
+
+test("가격·일간 등락률 규칙에는 AI 분석 토글이 있고 켜진 상태를 표시한다", async () => {
+  const w = loadStockAlerts({
+    user: { google_sub: "u1" }, code: "005930",
+    alerts: [
+      { id: 1, alert_type: "price_above", stock_code: "005930", threshold: 80000, enabled: 1, armed: 1, ai_analysis: 1 },
+      { id: 7, alert_type: "stock_daily_abs", stock_code: "005930", threshold: 5, enabled: 1, armed: 1, ai_analysis: 0 },
+      { id: 11, alert_type: "report_new", stock_code: "005930", enabled: 1, armed: 1 },
+    ],
+  });
+  w.StockAlerts.code = "005930";
+  w.saRender();
+  const states = [...w.document.querySelectorAll(".pf-alert-ai")].map((b) => [b.getAttribute("onclick"), b.getAttribute("aria-pressed")]);
+  assert.deepEqual(states, [["saToggleAi(7, true)", "false"], ["saToggleAi(1, false)", "true"]]);
+});

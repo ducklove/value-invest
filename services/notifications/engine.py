@@ -49,7 +49,7 @@ from repositories import notifications as notifications_repo
 from repositories import portfolio as portfolio_repo
 from repositories import snapshots as snapshots_repo
 from services.krx_limits import krx_lower_limit, krx_upper_limit
-from services.notifications import alert_delivery, calendar_rules, channels
+from services.notifications import alert_analysis, alert_delivery, calendar_rules, channels
 from services.portfolio import foreign, runtime_quotes
 from services.portfolio.identifiers import common_stock_code, is_preferred_stock, is_special_asset
 from services.portfolio.target_resolver import (
@@ -92,6 +92,10 @@ STOCK_FEED_TYPES = frozenset({"disclosure_new", "report_new"})    # 신규 공�
 # 리밸런싱 드리프트 — scope=portfolio, 임계값은 목표별 tolerance(rebalance_targets)
 # 가 대신하므로 rule.threshold 는 쓰지 않는다(0). 목표별 엣지 상태는 state_json.
 REBALANCE_TYPES = frozenset({"rebalance_drift"})
+# 알림 직후 AI 원인 분석(alert_analysis)을 붙일 수 있는 유형 — 가격이 움직인 알림만.
+AI_ANALYSIS_TYPES = (
+    PRICE_TYPES | NAV_TYPES | PORTFOLIO_DAILY_TYPES | BLANKET_QUOTE_TYPES | STOCK_DAILY_ABS_TYPES
+)
 ALL_ALERT_TYPES = (
     PRICE_TYPES | NAV_TYPES | PORTFOLIO_DAILY_TYPES | BLANKET_TYPES
     | STOCK_DAILY_ABS_TYPES | STOCK_FEED_TYPES | REBALANCE_TYPES
@@ -135,6 +139,12 @@ def _fmt_thresh(value: float | None) -> str:
 
 def _daily_abs_dedupe_key(alert_type: str, code: str, threshold: float | None) -> str:
     return f"alert:{alert_type}:{code}:{_fmt_thresh(threshold)}"
+
+
+def _analysis_dedupe_key(alert_type: str, code: str, threshold: float | None) -> str:
+    """AI 분석 중복 방지 키 — 전체·개별 일간 등락률 규칙이 겹쳐도 분석은 한 번만 간다."""
+    kind = "daily" if alert_type in (DAILY_ABS_TYPES | STOCK_DAILY_ABS_TYPES) else alert_type
+    return f"alert-ai:{kind}:{code}:{_fmt_thresh(threshold)}"
 
 
 def _to_float(value) -> float | None:
@@ -592,6 +602,10 @@ async def _eval_blanket(google_sub: str, rule: dict, items_by_code: dict, quote_
             )
             sent += await alert_delivery.dispatch(
                 google_sub, rule["id"], message, dedupe_key=dedupe_key, stock_code=code
+            )
+            alert_analysis.schedule_stock(
+                google_sub, rule, code=code, name=name, quote=quote, trigger=text or "",
+                dedupe_key=_analysis_dedupe_key(alert_type, code, threshold),
             )
             state[code] = {"armed": False, "fired": today_str}
             changed = True
@@ -1109,12 +1123,17 @@ async def _evaluate_plan(
             condition = _condition_met(alert_type, metric, rule["threshold"])
         armed = bool(rule["armed"])
         if condition and armed and not _fired_today(rule.get("last_triggered_at")):
+            name = await _name(rule.get("stock_code"))
+            # 사용자 메모는 발송문에만 넣고 AI 분석 근거로는 넘기지 않는다.
+            plain_rule = {**rule, "note": ""}
             if alert_type in PRICE_TYPES:
-                text = _format_price_message(rule, await _name(rule.get("stock_code")), metric)
+                text = _format_price_message(plain_rule, name, metric)
             elif alert_type in STOCK_DAILY_ABS_TYPES:
-                text = _format_stock_daily_message(rule, await _name(rule.get("stock_code")), metric)
+                text = _format_stock_daily_message(plain_rule, name, metric)
             else:
-                text = _format_portfolio_message(rule, metric)
+                text = _format_portfolio_message(plain_rule, metric)
+            trigger = text
+            text += _note_suffix(rule)
             if rule.get("important"):
                 text = _emphasize(text)
             dedupe_key = (
@@ -1126,6 +1145,16 @@ async def _evaluate_plan(
             sent += await alert_delivery.dispatch(
                 google_sub, rule["id"], text, dedupe_key=dedupe_key, stock_code=stock_code
             )
+            if stock_code:
+                alert_analysis.schedule_stock(
+                    google_sub, rule, code=stock_code, name=name, quote=quote_map.get(stock_code) or {},
+                    trigger=trigger, dedupe_key=_analysis_dedupe_key(alert_type, stock_code, rule["threshold"]),
+                )
+            else:
+                alert_analysis.schedule_portfolio(
+                    google_sub, rule, items=list(items_by_code.values()),
+                    quotes=quote_map if nav_quotes is None else nav_quotes, trigger=trigger,
+                )
             await notifications_repo.set_portfolio_alert_state(rule["id"], armed=False, last_value=metric, triggered=True)
         elif not condition and not armed:
             await notifications_repo.set_portfolio_alert_state(rule["id"], armed=True, last_value=metric, triggered=False)

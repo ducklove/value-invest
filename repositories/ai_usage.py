@@ -78,6 +78,18 @@ async def summarize_ai_usage(days: int = 30) -> dict:
     return {"days": days, "by_feature": by_feature, "recent": recent}
 
 
+async def count_events_today(google_sub: str, feature: str) -> int:
+    """오늘(서버 로컬=KST) 이 사용자가 쓴 기능별 AI 호출 수. 실패한 호출도 센다."""
+    db = await get_db()
+    today = datetime.now().strftime("%Y-%m-%d")
+    cursor = await db.execute(
+        "SELECT COUNT(*) FROM ai_usage_events WHERE google_sub = ? AND feature = ? AND ts >= ?",
+        (google_sub, feature, f"{today}T00:00:00"),
+    )
+    row = await cursor.fetchone()
+    return int(row[0] if row is not None else 0)
+
+
 async def get_daily_cost_usd(google_sub: str | None) -> float:
     """특정 사용자(또는 전체)의 오늘(KST 기준 date 접두사) 누적 USD 비용.
 

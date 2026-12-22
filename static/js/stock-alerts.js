@@ -87,6 +87,12 @@ function saFeedSelect(type, rule) {
   return `<select class="pf-modal-input sa-feed-select" onchange="saSetFeedMode('${type}', this.value)">${opt('unset', '설정 안함 (전체 설정 따름)')}${opt('off', '꺼짐')}${opt('on', '켜짐')}</select>`;
 }
 
+// 알림 직후 AI 원인 분석을 이어서 받을지 — 가격·일간 등락률 규칙마다 켜고 끈다.
+function saAiButton(rule) {
+  const on = !!rule.ai_analysis;
+  return `<button class="pf-alert-btn pf-alert-ai${on ? ' on' : ''}" type="button" aria-pressed="${on}" title="${on ? 'AI 분석 끄기' : '알림 직후 AI 원인 분석도 받기'}" onclick="saToggleAi(${rule.id}, ${on ? 'false' : 'true'})">🤖 AI 분석</button>`;
+}
+
 function saRenderForm() {
   const form = document.getElementById('stockAlertForm');
   if (!form) return;
@@ -107,6 +113,7 @@ function saRenderForm() {
       <span class="sa-field-label">일간 등락률</span>
       <input class="pf-modal-input sa-daily-val" id="saDailyVal" type="number" step="any" min="0" placeholder="±% (예: 5)" value="${dailyVal}">
       <button class="pf-modal-add-btn" type="button" onclick="saSetDaily()">${daily ? '변경' : '설정'}</button>
+      ${daily ? saAiButton(daily) : ''}
       ${daily ? `<button class="pf-alert-btn danger" type="button" onclick="saDelete(${daily.id})">해제</button>` : ''}
     </div>
     <div class="pf-alert-form-row sa-toggle-row">
@@ -141,6 +148,7 @@ function saRenderList() {
         </div>
         <div class="pf-alert-rule-actions">
           ${rule.enabled ? armed : '<span class="pf-alert-state off">꺼짐</span>'}
+          ${saAiButton(rule)}
           <button class="pf-alert-btn" type="button" onclick="saToggle(${rule.id}, ${rule.enabled ? 'false' : 'true'})">${rule.enabled ? '끄기' : '켜기'}</button>
           <button class="pf-alert-btn danger" type="button" onclick="saDelete(${rule.id})">삭제</button>
         </div>
@@ -199,6 +207,14 @@ async function saToggle(id, enabled) {
   }
 }
 
+async function saToggleAi(id, aiAnalysis) {
+  try {
+    await apiNotificationsFetch(`/alerts/${id}`, { method: 'PUT', body: JSON.stringify({ ai_analysis: aiAnalysis }) });
+  } finally {
+    saLoadList();
+  }
+}
+
 async function saDelete(id) {
   try {
     await apiNotificationsFetch(`/alerts/${id}`, { method: 'DELETE' });
@@ -210,6 +226,6 @@ async function saDelete(id) {
 if (typeof window !== 'undefined') {
   Object.assign(window, {
     openStockAlerts, closeStockAlerts, saRender,
-    saAddPrice, saSetDaily, saSetFeedMode, saToggle, saDelete,
+    saAddPrice, saSetDaily, saSetFeedMode, saToggle, saToggleAi, saDelete,
   });
 }

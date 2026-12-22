@@ -505,6 +505,13 @@ function pfAlertsDirSelect() {
   </select>`;
 }
 
+// AI 분석을 붙일 수 있는 알림(가격이 움직인 알림). 서버 engine.AI_ANALYSIS_TYPES 와 같다.
+const PF_ALERT_AI_CATEGORIES = ['target', 'limit', 'dailyAbs', 'nav', 'daily'];
+const PF_ALERT_AI_TYPES = [
+  'price_above', 'price_below', 'stock_daily_abs', 'target_reached', 'limit_reached', 'daily_change_abs',
+  'nav_above', 'nav_below', 'daily_change_above', 'daily_change_below',
+];
+
 function pfAlertsRenderForm() {
   const form = document.getElementById('pfAlertForm');
   if (!form) return;
@@ -548,6 +555,9 @@ function pfAlertsRenderForm() {
       <label class="pf-alert-important-check" title="발송 시 강조 헤더로 더 눈에 띄게 보냅니다">
         <input type="checkbox" id="pfAlertImportant"> 🚨 중요
       </label>
+      ${PF_ALERT_AI_CATEGORIES.includes(cat) ? `<label class="pf-alert-important-check" title="알림 직후 AI가 종목·업종·시장 상황과 변동 원인을 분석해 이어서 보냅니다">
+        <input type="checkbox" id="pfAlertAi"> 🤖 AI 분석
+      </label>` : ''}
       <button class="pf-modal-add-btn" type="button" onclick="pfAlertsSubmit()">${cat === 'target' ? '목표가 알림 켜기' : cat === 'limit' ? '상하한가 알림 켜기' : cat === 'disclosureAll' ? '신규 공시 알림 켜기' : cat === 'reportAll' ? '신규 리포트 알림 켜기' : '규칙 추가'}</button>
     </div>`;
 }
@@ -575,6 +585,8 @@ async function pfAlertsSubmit() {
   const note = (document.getElementById('pfAlertNote') || {}).value || '';
   const important = !!((document.getElementById('pfAlertImportant') || {}).checked);
   const payload = { ...pfAlertsBuildType(cat, dir), note, important };
+  const aiEl = document.getElementById('pfAlertAi');
+  if (aiEl) payload.ai_analysis = aiEl.checked;
 
   if (!['target', 'limit', 'disclosureAll', 'reportAll'].includes(cat)) {
     const thresholdRaw = (document.getElementById('pfAlertThreshold') || {}).value;
@@ -595,6 +607,7 @@ async function pfAlertsSubmit() {
     if (noteEl) noteEl.value = '';
     if (thrEl) thrEl.value = '';
     if (impEl) impEl.checked = false;
+    if (aiEl) aiEl.checked = false;
     pfAlertsLoadList();
   } catch (e) {
     reportApiError(e, '알림 규칙 추가');
@@ -669,6 +682,10 @@ function pfAlertsRenderList() {
     const important = !!rule.important;
     const flagHtml = important ? '<span class="pf-alert-flag" title="중요 알림 — 강조해서 발송">🚨 중요</span>' : '';
     const starBtn = `<button class="pf-alert-btn pf-alert-star${important ? ' on' : ''}" type="button" title="${important ? '중요 표시 해제' : '중요 알림으로 표시'}" onclick="pfAlertsToggleImportant(${rule.id}, ${important ? 'false' : 'true'})">${important ? '★' : '☆'}</button>`;
+    const ai = !!rule.ai_analysis;
+    const aiBtn = PF_ALERT_AI_TYPES.includes(rule.alert_type)
+      ? `<button class="pf-alert-btn pf-alert-ai${ai ? ' on' : ''}" type="button" aria-pressed="${ai}" title="${ai ? 'AI 분석 끄기' : '알림 직후 AI 원인 분석도 받기'}" onclick="pfAlertsToggleAi(${rule.id}, ${ai ? 'false' : 'true'})">🤖 AI 분석</button>`
+      : '';
     return `
       <div class="pf-alert-rule ${rule.enabled ? '' : 'disabled'}${important ? ' important' : ''}">
         <div class="pf-alert-rule-main">
@@ -677,6 +694,7 @@ function pfAlertsRenderList() {
         </div>
         <div class="pf-alert-rule-actions">
           ${rule.enabled ? armed : '<span class="pf-alert-state off">꺼짐</span>'}
+          ${aiBtn}
           ${starBtn}
           <button class="pf-alert-btn" type="button" onclick="pfAlertsToggle(${rule.id}, ${rule.enabled ? 'false' : 'true'})">${rule.enabled ? '끄기' : '켜기'}</button>
           <button class="pf-alert-btn danger" type="button" onclick="pfAlertsDelete(${rule.id})">삭제</button>
@@ -705,6 +723,16 @@ async function pfAlertsToggleImportant(id, important) {
   }
 }
 
+async function pfAlertsToggleAi(id, aiAnalysis) {
+  try {
+    await pfAlertsApi(`/alerts/${id}`, { method: 'PUT', body: JSON.stringify({ ai_analysis: aiAnalysis }) });
+  } catch (e) {
+    reportApiError(e, 'AI 분석 설정 변경');
+  } finally {
+    pfAlertsLoadList();
+  }
+}
+
 async function pfAlertsDelete(id) {
   if (!confirm('이 알림 규칙을 삭제할까요?')) return;
   try {
@@ -722,6 +750,6 @@ if (typeof window !== 'undefined') {
     pfAlertsTelegramRegister, pfAlertsKakaoConnect,
     pfAlertsTest, pfAlertsToggleChannel, pfAlertsUnlink, pfAlertsToggleBriefing,
     pfAlertsSaveBriefingInstructions, pfAlertsTestBriefing,
-    pfAlertsSetCategory, pfAlertsSubmit, pfAlertsToggle, pfAlertsToggleImportant, pfAlertsDelete,
+    pfAlertsSetCategory, pfAlertsSubmit, pfAlertsToggle, pfAlertsToggleImportant, pfAlertsToggleAi, pfAlertsDelete,
   });
 }

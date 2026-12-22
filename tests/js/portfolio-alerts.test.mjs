@@ -433,3 +433,43 @@ test('조회 실패 시 기본값으로 덮어쓰는 대신 재시도 버튼을 
   assert.equal(w.document.getElementById('pfQuietSave'), null);
   assert.match(w.document.getElementById('pfAlertQuietHours').textContent, /다시 시도/);
 });
+
+test("AI 분석 옵션은 가격 변동 알림 폼에만 나오고 payload 에 실린다", async () => {
+  const w = loadAlerts();
+  for (const cat of ["target", "limit", "dailyAbs", "nav", "daily"]) {
+    w.pfAlertsSetCategory(cat);
+    assert.ok(w.document.getElementById("pfAlertAi"), cat);
+  }
+  for (const cat of ["disclosureAll", "reportAll"]) {
+    w.pfAlertsSetCategory(cat);
+    assert.equal(w.document.getElementById("pfAlertAi"), null, cat);
+  }
+  const bodies = [];
+  w.apiNotificationsFetchJson = async (_path, options = {}) => {
+    if (options.body) bodies.push(JSON.parse(options.body));
+    return [];
+  };
+  w.pfAlertsSetCategory("dailyAbs");
+  w.document.getElementById("pfAlertThreshold").value = "5";
+  w.document.getElementById("pfAlertAi").checked = true;
+  await w.pfAlertsSubmit();
+  assert.equal(bodies[0].alert_type, "daily_change_abs");
+  assert.equal(bodies[0].ai_analysis, true);
+  assert.equal(w.document.getElementById("pfAlertAi").checked, false);
+});
+
+test("규칙 목록에서 AI 분석을 켜고 끄며, 지원하지 않는 유형에는 버튼이 없다", async () => {
+  const w = loadAlerts();
+  const requests = [];
+  w.pfAlertsApi = async (path, options = {}) => { requests.push([path, JSON.parse(options.body)]); };
+  w.apiNotificationsFetchJson = async () => [
+    { id: 2, alert_type: "daily_change_abs", threshold: 5, enabled: 1, armed: 1, ai_analysis: 0 },
+    { id: 9, alert_type: "limit_reached", threshold: 0, enabled: 1, armed: 1, ai_analysis: 1 },
+    { id: 14, alert_type: "disclosure_new_all", threshold: 0, enabled: 1, armed: 1, ai_analysis: 0 },
+  ];
+  await w.pfAlertsLoadList();
+  const buttons = [...w.document.querySelectorAll(".pf-alert-ai")];
+  assert.deepEqual(buttons.map((b) => b.getAttribute("aria-pressed")), ["false", "true"]);
+  await w.pfAlertsToggleAi(2, true);
+  assert.deepEqual(requests, [["/alerts/2", { ai_analysis: true }]]);
+});

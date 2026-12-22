@@ -366,6 +366,11 @@ async def put_alert_quiet_hours(request: Request, payload: dict = Body(...)):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _require_ai_analysis_support(alert_type: str) -> None:
+    if alert_type not in engine.AI_ANALYSIS_TYPES:
+        raise HTTPException(status_code=400, detail="AI 분석은 가격·등락률·총평가액 알림에서만 사용할 수 있습니다.")
+
+
 async def _validate_alert_payload(google_sub: str, payload: dict) -> dict:
     alert_type = str(payload.get("alert_type") or "").strip()
     if alert_type not in engine.ALL_ALERT_TYPES:
@@ -418,6 +423,9 @@ async def _validate_alert_payload(google_sub: str, payload: dict) -> dict:
     note = str(payload.get("note") or "").strip()[:200]
     enabled = bool(payload.get("enabled", True))
     important = bool(payload.get("important", False))
+    ai_analysis = bool(payload.get("ai_analysis", False))
+    if ai_analysis:
+        _require_ai_analysis_support(alert_type)
     return {
         "scope": scope,
         "alert_type": alert_type,
@@ -426,6 +434,7 @@ async def _validate_alert_payload(google_sub: str, payload: dict) -> dict:
         "note": note,
         "enabled": enabled,
         "important": important,
+        "ai_analysis": ai_analysis,
     }
 
 
@@ -456,6 +465,8 @@ async def create_alert(request: Request, payload: dict = Body(...)):
                     sub, existing["id"],
                     threshold=rule["threshold"], note=rule["note"], enabled=rule["enabled"],
                     important=rule["important"],
+                    # 이 옵션을 모르는 호출(미전달)은 기존 선택을 유지한다.
+                    ai_analysis=rule["ai_analysis"] if "ai_analysis" in payload else None,
                 )
                 return await notifications_repo.get_portfolio_alert(sub, existing["id"])
     elif rule["alert_type"] in singleton_per_stock:
@@ -465,6 +476,8 @@ async def create_alert(request: Request, payload: dict = Body(...)):
                     sub, existing["id"],
                     threshold=rule["threshold"], note=rule["note"], enabled=rule["enabled"],
                     important=rule["important"],
+                    # 이 옵션을 모르는 호출(미전달)은 기존 선택을 유지한다.
+                    ai_analysis=rule["ai_analysis"] if "ai_analysis" in payload else None,
                 )
                 return await notifications_repo.get_portfolio_alert(sub, existing["id"])
     alert_id = await notifications_repo.create_portfolio_alert(sub, **rule)
@@ -493,8 +506,16 @@ async def update_alert(alert_id: int, request: Request, payload: dict = Body(...
         )
         return await notifications_repo.get_portfolio_alert(user["google_sub"], alert_id)
 
+    # AI 분석 옵션만 토글: 중요 표시와 같다(오늘 이미 보낸 알림을 다시 보내지 않는다).
+    if set(payload.keys()) <= {"ai_analysis"}:
+        enabled = bool(payload.get("ai_analysis"))
+        if enabled:
+            _require_ai_analysis_support(existing["alert_type"])
+        await notifications_repo.set_portfolio_alert_ai_analysis(user["google_sub"], alert_id, enabled)
+        return await notifications_repo.get_portfolio_alert(user["google_sub"], alert_id)
+
     merged = dict(existing)
-    for key in ("alert_type", "threshold", "stock_code", "note", "enabled", "important"):
+    for key in ("alert_type", "threshold", "stock_code", "note", "enabled", "important", "ai_analysis"):
         if key in payload:
             merged[key] = payload[key]
     validated = await _validate_alert_payload(user["google_sub"], merged)

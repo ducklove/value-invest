@@ -61,6 +61,7 @@ async def app_lifespan(app: FastAPI, settings: AppSettings, runtime: RuntimeStat
     from services.market.sources import kis_keys as kis_key_manager
     from services.market.sources import kis_proxy as kis_proxy_client
     from services.market.sources import kis_ws as kis_ws_manager
+    from services.notifications import alert_analysis
     from services.portfolio import insights as portfolio_insights
 
     kis_key_manager.load_keys()
@@ -77,6 +78,8 @@ async def app_lifespan(app: FastAPI, settings: AppSettings, runtime: RuntimeStat
         # 스크리너 히스토리 수집 태스크(요청이 띄운 백그라운드 작업)가 닫힌 DB 에 쓰지
         # 않도록, LIFO 순서상 close_db 보다 먼저 멈춘다.
         stack.push_async_callback(screener_history.shutdown)
+        # 알림 AI 분석(평가 패스가 띄운 후속 발송)도 같은 이유로 DB 를 닫기 전에 멈춘다.
+        stack.push_async_callback(alert_analysis.shutdown)
         stack.push_async_callback(observability.flush_events)
         await ai_config.migrate_legacy_model_defaults()
         await users_repo.delete_expired_sessions()

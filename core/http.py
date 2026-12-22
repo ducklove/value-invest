@@ -62,6 +62,7 @@ _TIMEOUT_PROFILES: dict[str, float | httpx.Timeout] = {
     "openrouter_stream": httpx.Timeout(60.0, read=None),
     "naver_bulk": 15.0,
     "naver": 8.0,
+    "google_news": 8.0,
     "yahoo": 10.0,
     "report": 15.0,
     "kakao": 15.0,

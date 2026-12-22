@@ -88,6 +88,10 @@ MODEL_FEATURES: dict[str, dict[str, str]] = {
         "label": "AI 데일리 브리핑",
         "tier": "LIGHT",
     },
+    "alert_analysis": {
+        "label": "조건 알림 AI 분석",
+        "tier": "BALANCED",
+    },
     "masters_review": {
         "label": "투자 대가 포트폴리오 진단",
         "tier": "BALANCED",

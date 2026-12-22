@@ -147,6 +147,7 @@ class AiAdminConfigTests(TempDbMixin):
                 "market_daily": "BALANCED",
                 "daily_briefing": "LIGHT",
                 "masters_review": "BALANCED",
+                "alert_analysis": "BALANCED",
             }
             self.assertEqual(
                 {key: spec["tier"] for key, spec in ai_config.MODEL_FEATURES.items()},

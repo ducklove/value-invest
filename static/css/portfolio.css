@@ -1785,6 +1785,8 @@ tr.pf-rebal-row-breached td { background: rgba(220, 38, 38, 0.06); }
 }
 .pf-alert-star { padding: 6px 9px; font-size: 13px; line-height: 1; }
 .pf-alert-star.on { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.pf-alert-ai { white-space: nowrap; line-height: 1.1; color: var(--text-secondary); }
+.pf-alert-ai.on { color: var(--primary); border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
 /* 종목 분석 화면 — 개별 종목 알림 모달 */
 .sa-field-label { flex: 0 0 76px; align-self: center; font-size: 13px; font-weight: 600; color: var(--text); }
 .sa-note { flex: 1; align-self: center; font-size: 11px; color: var(--text-secondary); min-width: 0; }
@@ -1798,6 +1800,11 @@ tr.pf-rebal-row-breached td { background: rgba(220, 38, 38, 0.06); }
   .pf-alerts-modal { width: 98vw; min-width: 0; }
   .pf-alerts-modal .pf-modal-body { max-height: 82vh; padding-left: 14px; padding-right: 14px; }
   .pf-alert-channel-actions { margin-left: 0; width: 100%; }
+  /* 규칙 줄: 버튼이 늘어나도 조건 문구가 눌리지 않게 버튼을 아랫줄로 내린다. */
+  .pf-alert-rule { flex-wrap: wrap; }
+  .pf-alert-rule-main { flex: 1 1 100%; }
+  .pf-alert-rule-actions { flex-wrap: wrap; flex-shrink: 1; margin-left: auto; }
+  .pf-alert-form-row .sa-daily-val { flex: 1 0 90px; }
 }
 
 /* 영역지도 전용 모달 — 반드시 위의 .pf-modal / .pf-modal-body 정의들

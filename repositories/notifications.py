@@ -160,7 +160,7 @@ async def delete_expired_notification_links() -> int:
 
 _ALERT_COLUMNS = (
     "id, google_sub, scope, stock_code, alert_type, threshold, enabled, note,"
-    " important, armed, last_triggered_at, last_value, state_json, created_at, updated_at"
+    " important, ai_analysis, armed, last_triggered_at, last_value, state_json, created_at, updated_at"
 )
 
 
@@ -195,6 +195,7 @@ async def create_portfolio_alert(
     note: str = "",
     enabled: bool = True,
     important: bool = False,
+    ai_analysis: bool = False,
 ) -> int:
     async with transaction() as db:
         now = _now()
@@ -202,11 +203,11 @@ async def create_portfolio_alert(
             """
             INSERT INTO portfolio_alerts
                 (google_sub, scope, stock_code, alert_type, threshold, enabled, note, important,
-                 armed, last_triggered_at, last_value, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, ?, ?)
+                 ai_analysis, armed, last_triggered_at, last_value, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL, NULL, ?, ?)
             """,
             (google_sub, scope, stock_code, alert_type, threshold, 1 if enabled else 0, note,
-             1 if important else 0, now, now),
+             1 if important else 0, 1 if ai_analysis else 0, now, now),
         )
         return int(cursor.lastrowid)
 
@@ -214,13 +215,13 @@ async def create_portfolio_alert(
 async def update_portfolio_alert(google_sub: str, alert_id: int, **fields) -> bool:
     """Update editable fields. Any change re-arms the rule (armed=1)."""
     async with transaction():
-        allowed = {"scope", "stock_code", "alert_type", "threshold", "enabled", "note", "important"}
+        allowed = {"scope", "stock_code", "alert_type", "threshold", "enabled", "note", "important", "ai_analysis"}
         sets: list[str] = []
         params: list = []
         for key, value in fields.items():
             if key not in allowed or value is None:
                 continue
-            if key in ("enabled", "important"):
+            if key in ("enabled", "important", "ai_analysis"):
                 value = 1 if value else 0
             sets.append(f"{key} = ?")
             params.append(value)
@@ -271,6 +272,16 @@ async def set_portfolio_alert_important(google_sub: str, alert_id: int, importan
         cursor = await db.execute(
             "UPDATE portfolio_alerts SET important = ?, updated_at = ? WHERE google_sub = ? AND id = ?",
             (1 if important else 0, _now(), google_sub, alert_id),
+        )
+        return cursor.rowcount > 0
+
+
+async def set_portfolio_alert_ai_analysis(google_sub: str, alert_id: int, ai_analysis: bool) -> bool:
+    """AI 분석 옵션만 토글한다. 중요 표시와 같이 엣지 상태는 건드리지 않는다."""
+    async with transaction() as db:
+        cursor = await db.execute(
+            "UPDATE portfolio_alerts SET ai_analysis = ?, updated_at = ? WHERE google_sub = ? AND id = ?",
+            (1 if ai_analysis else 0, _now(), google_sub, alert_id),
         )
         return cursor.rowcount > 0
 

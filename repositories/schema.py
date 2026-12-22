@@ -673,6 +673,7 @@ CREATE TABLE IF NOT EXISTS portfolio_alerts (
     enabled INTEGER NOT NULL DEFAULT 1,
     note TEXT NOT NULL DEFAULT '',
     important INTEGER NOT NULL DEFAULT 0,
+    ai_analysis INTEGER NOT NULL DEFAULT 0,
     armed INTEGER NOT NULL DEFAULT 1,
     last_triggered_at TEXT,
     last_value REAL,
@@ -1476,6 +1477,8 @@ CORE_COLUMN_MIGRATIONS: tuple[ColumnSpec, ...] = (
     # Notification edge-trigger and priority flags.
     ("portfolio_alerts", "state_json", "TEXT NOT NULL DEFAULT '{}'"),
     ("portfolio_alerts", "important", "INTEGER NOT NULL DEFAULT 0"),
+    # 조건 충족 시 AI 원인 분석을 후속 메시지로 함께 받을지.
+    ("portfolio_alerts", "ai_analysis", "INTEGER NOT NULL DEFAULT 0"),
     ("economic_calendar_subscriptions", "automatic", "INTEGER NOT NULL DEFAULT 0"),
     # 증권사 거래내역 가져오기 연속 실패 횟수·마지막 시도 시각(자동 재조회 백오프).
     ("broker_activity_state", "failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
