@@ -6,6 +6,7 @@ import pytest
 
 from services import ai_client
 from services.market import daily as market_daily
+from services.market.sources import naver_stock
 
 
 def _llm_env_patches(post_mock):
@@ -167,24 +168,20 @@ class MarketDailyRuleTests(unittest.TestCase):
         self.assertNotIn("시총만", md)  # 이슈(급등락·상하한가)만 노출
         self.assertIn("코스피 급등 마감", md)
 
-    def test_parse_investor_flow_reads_signed_institution_and_foreign(self):
-        html = (
-            '<table class="type2">'
-            '<tr><th>날짜</th><th>종가</th></tr>'
-            '<tr>'
-            '<td>2026.06.08</td><td>295,500</td><td>33,500</td><td>-10.18%</td>'
-            '<td>38,467,019</td><td>-3,937,194</td><td>-1,174,306</td>'
-            '<td>2,789,250,329</td><td>47.71%</td>'
-            '</tr></table>'
+    def test_latest_investor_flow_reads_signed_institution_and_foreign(self):
+        flows = naver_stock.parse_profile({"dealTrendInfos": [
+            {"bizdate": "20261222", "foreignerPureBuyQuant": "-2,427,443", "organPureBuyQuant": "+277,367"},
+            {"bizdate": "20261221", "foreignerPureBuyQuant": "-1", "organPureBuyQuant": "+1"},
+        ]}, "005930")["flows"]
+        self.assertEqual(
+            market_daily._latest_investor_flow(flows),
+            {"date": "2026.12.22", "institution_net": 277367, "foreign_net": -2427443},
         )
-        flow = market_daily._parse_investor_flow(html)
-        self.assertEqual(flow["date"], "2026.06.08")
-        self.assertEqual(flow["institution_net"], -3937194)
-        self.assertEqual(flow["foreign_net"], -1174306)
 
-    def test_parse_investor_flow_returns_none_without_full_row(self):
-        html = '<table class="type2"><tr><td>2026.06.08</td><td>1</td><td>2</td></tr></table>'
-        self.assertIsNone(market_daily._parse_investor_flow(html))
+    def test_latest_investor_flow_returns_none_without_values(self):
+        self.assertIsNone(market_daily._latest_investor_flow([]))
+        empty = naver_stock.parse_profile({"dealTrendInfos": [{"bizdate": "20261222"}]}, "005930")["flows"]
+        self.assertIsNone(market_daily._latest_investor_flow(empty))
 
     def test_map_news_item_adds_snippet_and_outlet(self):
         item = {

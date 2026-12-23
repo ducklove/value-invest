@@ -25,6 +25,7 @@ from services.market import indicators as market_indicators
 from services.market import movers as market_movers
 from services.market import news as market_news
 from services.market import sessions as market_sessions
+from services.market.sources import naver_stock
 
 logger = logging.getLogger(__name__)
 _LLM_ERRORS = (
@@ -75,7 +76,6 @@ TAPE_SURGE_PCT = float(os.environ.get("MARKET_TAPE_SURGE_PCT", "5.0"))
 INVESTOR_FLOW_LIMIT = int(os.environ.get("MARKET_DAILY_INVESTOR_FLOW_LIMIT", "10"))
 
 NAVER_MOBILE_NEWS_API = "https://m.stock.naver.com/api/news/stock/{code}?pageSize={size}&page=1"
-NAVER_FRGN_URL = "https://finance.naver.com/item/frgn.naver?code={code}&page=1"
 
 _NEWS_CACHE_TTL_SECONDS = 600
 _NEWS_CACHE = MemoryTTLCache("market_daily.news", _NEWS_CACHE_TTL_SECONDS)
@@ -526,53 +526,33 @@ async def _fetch_stock_news(stock_code: str, limit: int = NEWS_PER_STOCK) -> lis
         return []
 
 
-def _parse_investor_flow(html: str) -> dict[str, Any] | None:
-    """Parse the latest dated row of Naver's frgn ``table.type2``.
-
-    Columns: 0 date · 1 close · 2 prev-diff · 3 chg% · 4 volume ·
-    5 institution net · 6 foreign net · 7 foreign-held · 8 foreign-held%.
-    Net columns are signed share counts (음수 = 순매도). Pure/unit-testable.
-    """
-    for table in re.findall(r'<table[^>]*class="type2".*?</table>', html or "", re.DOTALL):
-        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.DOTALL):
-            if not re.search(r"\d{4}\.\d{2}\.\d{2}", row):
-                continue
-            cells = [
-                re.sub(r"<[^>]+>", "", c).strip().replace(",", "")
-                for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)
-            ]
-            if len(cells) < 7:
-                continue
-            institution = _safe_float(cells[5])
-            foreign = _safe_float(cells[6])
-            if institution is None and foreign is None:
-                return None
-            return {
-                "date": cells[0].strip(),
-                "institution_net": int(institution) if institution is not None else None,
-                "foreign_net": int(foreign) if foreign is not None else None,
-            }
-    return None
+def _latest_investor_flow(flows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """naver_stock 수급 목록(최신순)의 첫 날 → 기관·외국인 순매매 주수(음수 = 순매도). Pure."""
+    if not flows:
+        return None
+    latest = flows[0]
+    institution, foreign = _safe_float(latest["institution"]), _safe_float(latest["foreign"])
+    if institution is None and foreign is None:
+        return None
+    day = latest["date"]
+    return {
+        "date": f"{day[:4]}.{day[4:6]}.{day[6:]}",
+        "institution_net": int(institution) if institution is not None else None,
+        "foreign_net": int(foreign) if foreign is not None else None,
+    }
 
 
 async def _fetch_investor_flow(stock_code: str) -> dict[str, Any] | None:
     cached = _FLOW_CACHE.get_entry(stock_code)
     if cached is not None:
         return cached.value
-    try:
-        async with _market_daily_client("naver") as client:
-            resp = await client.get(
-                NAVER_FRGN_URL.format(code=stock_code),
-                headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"},
-                timeout=8.0,
-            )
-        parsed = _parse_investor_flow(resp.content.decode("euc-kr", errors="ignore"))
-        result = {"stock_code": stock_code, **parsed} if parsed else None
-        _FLOW_CACHE.set(stock_code, result)
-        return result
-    except (httpx.HTTPError, TimeoutError, UnicodeError, ValueError, TypeError) as exc:
-        logger.info("daily market: investor flow skipped for %s: %s", stock_code, exc)
+    profile = await naver_stock.fetch_profile(stock_code)
+    if not profile:  # 조회 실패(로그는 provider가 남긴다). 캐시하지 않고 다음에 다시 시도한다.
         return None
+    latest = _latest_investor_flow(profile["flows"])
+    result = {"stock_code": stock_code, **latest} if latest else None
+    _FLOW_CACHE.set(stock_code, result)
+    return result
 
 
 async def _investor_flows_for_codes(
