@@ -180,6 +180,12 @@ function mergeQuoteSupplementalFields(current, incoming) {
 function mergeQuoteSnapshot(current, incoming) {
   if (!shouldAcceptQuoteSnapshot(current, incoming)) return mergeQuoteSupplementalFields(current, incoming);
   const next = { ...(current || {}), ...(incoming || {}) };
+  // 거래대금은 하루 누적값이다. 값이 없는 시세는 같은 날의 값을 지우지 않고, 날이 바뀌면 전날 값을 버린다.
+  if (!quoteValuePresent(incoming.trade_value) && quoteValuePresent(current?.trade_value)) {
+    const before = quoteSnapshotDateValue(current), after = quoteSnapshotDateValue(incoming);
+    if (before !== null && after !== null && before !== after) delete next.trade_value;
+    else next.trade_value = current.trade_value;
+  }
   // Native price and currency belong to the accepted price snapshot.
   if (!quoteValuePresent(incoming.original_price) || !quoteValuePresent(incoming.original_currency)) {
     delete next.original_price;

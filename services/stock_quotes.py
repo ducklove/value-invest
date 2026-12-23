@@ -95,6 +95,9 @@ _dead_stock_cache = MemoryTTLCache("stock.current.dead", DEAD_STOCK_TTL_SECONDS,
 _bulk_micro_cache = MemoryTTLCache("stock.bulk.micro", BULK_MICRO_CACHE_SECONDS, evict_expired_after=0)
 _bulk_inflight: dict[str, asyncio.Future] = {}
 _last_known: dict[str, Stock] = {}
+# 체결만 전달하는 실시간 공급원(Toss)에는 누적 거래대금이 없다. 벌크 조회에서 받은 값을
+# 거래일과 함께 보관해 같은 날의 시세에만 채운다. {code: (YYYY-MM-DD, 원)}
+_trade_values: dict[str, tuple[str, float]] = {}
 _locks: dict[str, asyncio.Lock] = {}
 _locks_guard = asyncio.Lock()
 _quote_fetcher: QuoteFetcher | None = None
@@ -188,6 +191,26 @@ def stock_from_quote(code: str, quote: dict[str, Any] | None) -> Stock | None:
     )
 
 
+def _trade_day(quote: dict[str, Any]) -> str:
+    text = str(quote.get("date") or "")
+    return f"{text[:4]}-{text[4:6]}-{text[6:8]}" if len(text) == 8 and text.isdigit() else text[:10]
+
+
+def _remember_trade_value(code: str, quote: dict[str, Any]) -> None:
+    value, day = _safe_float(quote.get("trade_value")), _trade_day(quote)
+    if value is not None and day and quote.get("_stale") is not True:
+        _trade_values[_normalize_code(code)] = (day, value)
+
+
+def fill_trade_value(code: str, quote: dict[str, Any]) -> dict[str, Any]:
+    """거래대금이 없는 시세에 같은 거래일의 마지막 조회값을 채운다."""
+    if quote.get("trade_value") is None:
+        known = _trade_values.get(_normalize_code(code))
+        if known and known[0] == _trade_day(quote):
+            quote["trade_value"] = known[1]
+    return quote
+
+
 def stock_to_quote(stock: Stock | None) -> dict[str, Any]:
     if stock is None:
         return {}
@@ -223,7 +246,7 @@ def stock_to_quote(stock: Stock | None) -> dict[str, Any]:
         result["reference_date"] = stock.reference_date
         result["reference_source"] = stock.reference_source
         result["original_previous_close"] = stock.original_previous_close
-    return result
+    return fill_trade_value(stock.code, result)
 
 
 def get_stock_cached(code: str, *, allow_stale: bool = True) -> Stock | None:
@@ -395,6 +418,8 @@ async def _fetch_bulk_uncached(codes: list[str]) -> dict[str, dict[str, Any]]:
     bulk = await stock_price.fetch_bulk_quotes_kr(codes)
     results: dict[str, dict[str, Any]] = {}
     for code, quote in bulk.items():
+        # 더 새로운 체결가 때문에 이 시세가 버려져도 누적 거래대금은 남긴다.
+        _remember_trade_value(code, quote)
         remembered = remember_quote(code, quote)
         results[_normalize_code(code)] = stock_to_quote(remembered) if remembered else quote
     return results

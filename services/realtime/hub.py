@@ -16,7 +16,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import aiosqlite
+import httpx
 
+from domain.portfolio_codes import is_korean_stock
 from repositories.db import get_db
 from services.market.quote_policy import trade_timestamp
 from services.market.sources import kis_keys as kis_key_manager
@@ -31,6 +33,7 @@ from services.realtime.toss import Token, TossSource
 
 logger = logging.getLogger(__name__)
 FRESH_SECONDS = 90
+TRADE_VALUE_SECONDS = 15
 
 
 @dataclass(eq=False)
@@ -143,7 +146,10 @@ class QuoteHub:
             if tick and at is not None and 0 <= time.time() - at < FRESH_SECONDS:
                 if should_accept_quote_snapshot(current, tick):
                     current = tick
-        return dict(current) if current else None
+        if not current:
+            return None
+        from services import stock_quotes
+        return stock_quotes.fill_trade_value(code, dict(current))
 
     def publish(self, quote, user=None):
         if user is None and quote.get("source") != "toss_ws":
@@ -185,6 +191,28 @@ class QuoteHub:
         # Its source/trade time stay intact, and quiet symbols update immediately.
         if tick := self.cache.get((None, code)):
             self.publish(tick)
+
+    async def refresh_trade_values(self):
+        """Toss trades carry no cumulative turnover, so poll it for the domestic symbols on screen."""
+        from services import stock_quotes
+        wanted = {code for client in self.clients for code in client.wanted if is_korean_stock(code)}
+        codes = sorted(code for code in wanted
+                       if (tick := self.quote(None, code)) and tick.get("source") == "toss_ws")
+        if not codes:
+            return
+        await stock_quotes.get_bulk_quote_snapshots(codes)
+        for client in self.clients:
+            for code in client.wanted.intersection(codes):
+                if quote := self.quote(client.user, code):
+                    client.put(quote)
+
+    async def _run_trade_values(self, stop):
+        while not stop.is_set():
+            try:
+                await self.refresh_trade_values()
+            except (httpx.HTTPError, OSError, ValueError, TypeError) as exc:
+                logger.warning("Trade value refresh deferred: error=%s", type(exc).__name__)
+            await asyncio.sleep(TRADE_VALUE_SECONDS)
 
     def _demands(self):
         demands = {user: {group: list(codes) for group, codes in requested.items()}
@@ -327,6 +355,7 @@ class QuoteHub:
         index_task = asyncio.create_task(self.indices.run(stop, lambda: bool(self.clients)), name="realtime-indices")
         self.fx = FxStream(self.publish_indices)
         fx_task = asyncio.create_task(self.fx.run(stop, lambda: bool(self.clients)), name="realtime-fx")
+        trade_value_task = asyncio.create_task(self._run_trade_values(stop), name="realtime-trade-values")
         last_holdings = 0.0
         try:
             while not stop.is_set():
@@ -348,7 +377,8 @@ class QuoteHub:
             await references.close()
             index_task.cancel()
             fx_task.cancel()
-            await asyncio.gather(index_task, fx_task, return_exceptions=True)
+            trade_value_task.cancel()
+            await asyncio.gather(index_task, fx_task, trade_value_task, return_exceptions=True)
             self.indices = None
             self.fx = None
             await asyncio.gather(*(source.close() for source in self.sources), return_exceptions=True)

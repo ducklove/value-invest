@@ -385,3 +385,32 @@ async def test_process_owner_lock_prevents_duplicate_connections_and_is_released
     done.set()
     await third.run(done)
     assert third.reason is None
+
+
+@pytest.mark.asyncio
+async def test_toss_ticks_carry_polled_same_day_trade_value(monkeypatch):
+    from services import stock_quotes
+    for name in ("_trade_values", "_last_known"):
+        monkeypatch.setattr(stock_quotes, name, {})
+    stock_quotes._stock_cache.clear()
+    stock_quotes._bulk_micro_cache.clear()
+    hub = QuoteHub()
+    client = hub.attach(None)
+    hub.subscribe(client, {"portfolio": ["005930", "AAPL"]})
+    hub.publish(normalize(trade(), "005930"))
+    assert "trade_value" not in await client.next()
+    # The polled price is older than the live trade, so only its turnover may be used.
+    old = (datetime.now(KST) - timedelta(seconds=5)).isoformat()
+    today = datetime.now(KST).date().isoformat()
+    bulk = AsyncMock(return_value={"005930": {"price": 71000, "trade_value": 2.2e12, "source": "naver",
+                                              "date": today, "as_of": old, "market": "UN"}})
+    monkeypatch.setattr(stock_quotes.stock_price, "fetch_bulk_quotes_kr", bulk)
+    await hub.refresh_trade_values()
+    bulk.assert_awaited_once_with(["005930"])
+    pushed = await client.next()
+    assert (pushed["price"], pushed["trade_value"], pushed["source"]) == (72000, 2.2e12, "toss_ws")
+    assert stock_quotes.stock_to_quote(stock_quotes.get_stock_cached("005930"))["trade_value"] == 2.2e12
+    # A new trading day must not inherit the previous day's turnover.
+    assert "trade_value" not in stock_quotes.fill_trade_value("005930", {"price": 1, "date": "2000-01-01"})
+    stock_quotes._stock_cache.clear()
+    stock_quotes._bulk_micro_cache.clear()

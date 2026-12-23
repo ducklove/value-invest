@@ -350,3 +350,12 @@ test("QUIRK: accepted incoming with an explicitly-undefined field clobbers the c
   const lacksKey = { price: 101, source: "ws", ts: 1_749_500_001 };
   assert.equal(w.mergeQuoteSnapshot(current, lacksKey).previous_close, 95);
 });
+
+test("mergeQuoteSnapshot — a tick without turnover keeps the same day's value and drops yesterday's", () => {
+  const current = { price: 100, trade_value: 5_000, date: "2026-12-23", source: "toss_ws", ts: 1_798_000_000 };
+  const tick = { price: 101, date: "2026-12-23", source: "toss_ws", ts: 1_798_000_001 };
+  assert.equal(w.mergeQuoteSnapshot(current, tick).trade_value, 5_000);
+  assert.equal(w.mergeQuoteSnapshot(current, { ...tick, trade_value: null }).trade_value, 5_000);
+  assert.equal(w.mergeQuoteSnapshot(current, { ...tick, trade_value: 6_000 }).trade_value, 6_000);
+  assert.equal(w.mergeQuoteSnapshot(current, { ...tick, date: "2026-12-24" }).trade_value, undefined);
+});
