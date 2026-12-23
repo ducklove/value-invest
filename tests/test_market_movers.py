@@ -10,32 +10,38 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 class MarketMoversParserTests(unittest.TestCase):
-    def _market_sum_html(self) -> str:
-        return (FIXTURES / "naver_sise_market_sum.html").read_text(encoding="utf-8")
+    PAYLOAD = {"stocks": [
+        {"itemCode": "005930", "stockName": "삼성전자", "closePrice": "183,900", "fluctuationsRatio": "2.79",
+         "marketValue": "10,751,306"},
+        {"itemCode": "000660", "stockName": "값 없음", "closePrice": "1", "fluctuationsRatio": None},
+        {"itemCode": "035420", "stockName": "NAVER", "closePrice": "200,000", "fluctuationsRatio": "-1.50",
+         "marketValue": "300,000"},
+        {"itemCode": "00088K", "stockName": "한화3우B", "closePrice": "40,000", "fluctuationsRatio": "0.00"},
+    ]}
 
-    def test_parse_market_cap_table(self):
-        rows = market_movers._parse_ranking_table(self._market_sum_html(), "시가총액")
-        self.assertEqual(len(rows), 3)
-        first = rows[0]
-        self.assertEqual(first["rank"], "1")
-        self.assertEqual(first["code"], "005930")
-        self.assertEqual(first["name"], "삼성전자")
-        self.assertEqual(first["price"], "317,000")
-        self.assertEqual(first["change_pct"], "+5.84%")
-        self.assertEqual(first["direction"], "up")
-        self.assertIn("metric", first)  # 시가총액 column surfaced
-        # a falling row is detected as down
-        down = [r for r in rows if r["change_pct"].startswith("-")]
-        self.assertTrue(down and down[0]["direction"] == "down")
+    def test_parse_ranking(self):
+        rows = market_movers._parse_ranking(self.PAYLOAD, "marketValue")
+        self.assertEqual(rows[0], {"rank": "1", "code": "005930", "name": "삼성전자", "price": "183,900",
+                                   "change_pct": "+2.79%", "direction": "up", "metric": "10,751,306"})
+        self.assertEqual([(r["rank"], r["change_pct"], r["direction"]) for r in rows[1:]],
+                         [("2", "-1.50%", "down"), ("3", "0.00%", "flat")])
 
-    def test_parse_without_metric_header_omits_metric(self):
-        rows = market_movers._parse_ranking_table(self._market_sum_html(), None)
-        self.assertTrue(rows)
-        self.assertNotIn("metric", rows[0])
+    def test_parse_without_metric_and_empty(self):
+        self.assertNotIn("metric", market_movers._parse_ranking(self.PAYLOAD)[0])
+        self.assertEqual(market_movers._parse_ranking({}), [])
 
-    def test_parse_empty_or_missing_table(self):
-        self.assertEqual(market_movers._parse_ranking_table("", "시가총액"), [])
-        self.assertEqual(market_movers._parse_ranking_table("<div>no table</div>", None), [])
+
+class MarketMoversFetchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_kind_and_market_pick_upstream_url(self):
+        market_movers._movers_cache.clear()
+        fetch = AsyncMock(return_value=MarketMoversParserTests.PAYLOAD)
+        with patch.object(market_movers, "_get_json", new=fetch):
+            await market_movers.fetch_market_movers("falling", "kosdaq")
+            rows = await market_movers.fetch_market_movers("market_cap", "kospi", 1)
+        self.assertEqual(len(rows), 1)
+        self.assertIn("/stocks/down/KOSDAQ?", fetch.await_args_list[0].args[0])
+        self.assertIn("/stocks/marketValue/KOSPI?", fetch.await_args_list[1].args[0])
+        market_movers._movers_cache.clear()
 
 
 class SectorParserTests(unittest.TestCase):
@@ -102,25 +108,21 @@ class MarketSummaryRouteTests(unittest.IsolatedAsyncioTestCase):
 
 
 class MarketNewsParserTests(unittest.TestCase):
-    def _news_html(self) -> str:
-        return (FIXTURES / "naver_mainnews.html").read_text(encoding="utf-8")
-
     def test_parse_news(self):
-        rows = market_news._parse_news(self._news_html())
-        self.assertEqual(len(rows), 2)
-        first = rows[0]
-        self.assertTrue(first["title"])
-        self.assertTrue(first["url"].startswith("https://finance.naver.com/news/"))
-        self.assertEqual(first["source"], "아이뉴스24")
-        self.assertEqual(first["date"], "2026-05-30 20:45:07")
-        # summary must NOT bleed in the press/date child spans
-        self.assertNotIn("아이뉴스24", first["summary"])
-        self.assertNotIn("2026-05-30 20:45:07", first["summary"])
-        self.assertTrue(first["summary"])
+        rows = market_news._parse_news([
+            {"oid": "009", "aid": "0005781588", "ohnm": "매일경제", "tit": "&quot;성장주&quot; <b>강세</b>",
+             "dt": "20261223090408", "subcontent": "요약\n 본문"},
+            {"oid": "javascript:", "aid": "1", "tit": "잘못된 기사 번호"},
+            {"oid": "009", "aid": "1", "tit": ""},
+        ])
+        self.assertEqual(rows, [{
+            "title": '"성장주" 강세', "url": "https://n.news.naver.com/mnews/article/009/0005781588",
+            "source": "매일경제", "date": "2026-12-23 09:04:08", "summary": "요약 본문",
+        }])
 
     def test_parse_empty_news(self):
-        self.assertEqual(market_news._parse_news(""), [])
-        self.assertEqual(market_news._parse_news("<div>nope</div>"), [])
+        self.assertEqual(market_news._parse_news([]), [])
+        self.assertEqual(market_news._parse_news({"error": "x"}), [])
 
 
 class MarketMoversEndpointTests(unittest.IsolatedAsyncioTestCase):

@@ -1,9 +1,7 @@
-"""Naver-finance market ranking scrapers (시총상위·거래상위·급상승·급하락).
+"""Naver market rankings (시총상위·거래상위·급상승·급하락), 업종 등락, 투자자 매매동향.
 
-Fills the 투자정보 dashboard with dense, Naver-style ranking content. Each kind
-is a sise ranking page sharing the same ``table.type_2`` layout (N · 종목명 ·
-현재가 · 전일비 · 등락률 · …); we extract the common leading columns plus an
-optional metric column (시가총액 / 거래량). Pages are EUC-KR.
+Fills the 투자정보 dashboard with dense, Naver-style ranking content. Rankings
+and sectors come from the m.stock.naver.com JSON API.
 
 Results are TTL-cached so a dashboard refresh doesn't re-hit Naver every time,
 and bounded by a semaphore + deadline so a slow upstream can't pin workers.
@@ -13,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from datetime import datetime
 
 import httpx
@@ -27,12 +24,14 @@ logger = logging.getLogger(__name__)
 _SCRAPE_ERRORS = (httpx.HTTPError, TimeoutError, ValueError, TypeError, AttributeError)
 
 _BASE = "https://finance.naver.com"
-# kind -> (path, metric header to surface or None)
+# 옛 순위 페이지(sise_market_sum 등)는 2026-12 새 사이트로 넘어가며 없어졌다.
+_RANKING_URL = "https://m.stock.naver.com/api/stocks/{sort}/{market}?page=1&pageSize=30"
+# kind -> (네이버 정렬 키, 보조 지표 필드 또는 None)
 _KINDS: dict[str, tuple[str, str | None]] = {
-    "market_cap": ("/sise/sise_market_sum.naver", "시가총액"),
-    "volume": ("/sise/sise_quant.naver", "거래량"),
-    "rising": ("/sise/sise_rise.naver", None),
-    "falling": ("/sise/sise_fall.naver", None),
+    "market_cap": ("marketValue", "marketValue"),  # 억원
+    "volume": ("quantTop", "accumulatedTradingVolume"),
+    "rising": ("up", None),
+    "falling": ("down", None),
 }
 
 _MOVERS_TTL = 90  # seconds — rankings move intraday but not every second
@@ -65,70 +64,46 @@ def _direction_from_blind(text: str) -> str:
     return "flat"
 
 
-def _parse_ranking_table(html: str, metric_header: str | None = None) -> list[dict]:
-    """Parse a Naver sise ``table.type_2`` ranking table into row dicts.
+async def _get_json(url: str) -> dict:
+    async with _SEM:
+        client = await get_http_client("naver")
+        resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=_HTTP_TIMEOUT)
+        resp.raise_for_status()
+    return resp.json()
 
-    Each row: {rank, code, name, price, change_pct, direction[, metric]}.
-    Pure (no network) so it can be unit-tested against saved fixture HTML.
-    """
-    soup = BeautifulSoup(html or "", "html.parser")
-    table = soup.select_one("table.type_2")
-    if not table:
-        return []
-    headers = [th.get_text(strip=True) for th in table.select("thead th")]
-    metric_idx = headers.index(metric_header) if (metric_header and metric_header in headers) else None
 
+def _signed_pct(value: object) -> tuple[str, str]:
+    """등락률 원값 → (부호 붙은 표시, up/down/flat)."""
+    rate = float(str(value).replace(",", ""))
+    if not rate:
+        return "0.00%", "flat"
+    return f"{rate:+.2f}%", "up" if rate > 0 else "down"
+
+
+def _parse_ranking(payload: dict, metric_field: str | None = None) -> list[dict]:
+    """네이버 순위 JSON → {rank, code, name, price, change_pct, direction[, metric]}. Pure."""
     items: list[dict] = []
-    # Naver's market-cap page wraps rows in <tbody>, but the rise/fall/volume
-    # pages emit bare <tr> (and html.parser, unlike browsers, does NOT inject a
-    # <tbody>). Iterate every <tr>; non-data rows lack an a.tltle and are skipped.
-    for tr in table.find_all("tr"):
-        link = tr.select_one("a.tltle")
-        if not link:
+    for row in payload.get("stocks") or []:
+        code, name = str(row.get("itemCode") or ""), str(row.get("stockName") or "").strip()
+        if not code or not name or row.get("fluctuationsRatio") in (None, ""):
             continue
-        href = link.get("href", "") or ""
-        m = re.search(r"code=(\w+)", href)
-        code = m.group(1) if m else ""
-        name = link.get_text(strip=True)
-        tds = tr.find_all("td")
-        if len(tds) < 5:
-            continue
-
-        def cell(i: int) -> str:
-            return tds[i].get_text(" ", strip=True) if i < len(tds) else ""
-
-        price = cell(2).replace(" ", "")
-        change_pct = cell(4).replace(" ", "")
-        if "%" not in change_pct:
-            for td in tds:
-                txt = td.get_text(strip=True)
-                if "%" in txt:
-                    change_pct = txt
-                    break
-        blind = tr.select_one("td .blind")
-        direction = _direction_from_blind(blind.get_text(strip=True) if blind else "")
-        if direction == "flat" and change_pct:
-            if change_pct.startswith("+"):
-                direction = "up"
-            elif change_pct.startswith("-"):
-                direction = "down"
-
+        change_pct, direction = _signed_pct(row["fluctuationsRatio"])
         item = {
-            "rank": cell(0),
+            "rank": str(len(items) + 1),
             "code": code,
             "name": name,
-            "price": price,
+            "price": str(row.get("closePrice") or ""),
             "change_pct": change_pct,
             "direction": direction,
         }
-        if metric_idx is not None and metric_idx < len(tds):
-            item["metric"] = tds[metric_idx].get_text(strip=True)
+        if metric_field and row.get(metric_field):
+            item["metric"] = str(row[metric_field])
         items.append(item)
     return items
 
 
 async def fetch_market_movers(kind: str, market: str = "kospi", limit: int = 10) -> list[dict]:
-    """Fetch a ranking list (cached). market: 'kospi' (sosok=0) | 'kosdaq' (sosok=1)."""
+    """Fetch a ranking list (cached, 최대 30개). market: 'kospi' | 'kosdaq'."""
     if kind not in _KINDS:
         kind = "market_cap"
     market = "kosdaq" if market == "kosdaq" else "kospi"
@@ -137,12 +112,9 @@ async def fetch_market_movers(kind: str, market: str = "kospi", limit: int = 10)
     if cached is not None:
         return cached[:limit]
 
-    path, metric = _KINDS[kind]
-    sosok = "1" if market == "kosdaq" else "0"
-    url = f"{_BASE}{path}?sosok={sosok}"
+    sort, metric = _KINDS[kind]
     try:
-        html = await _get_html(url)
-        items = _parse_ranking_table(html, metric)
+        items = _parse_ranking(await _get_json(_RANKING_URL.format(sort=sort, market=market.upper())), metric)
         if items:
             _movers_cache.set(key, items)
         return items[:limit]
@@ -166,12 +138,12 @@ def _parse_sectors(payload: dict) -> list[dict]:
         name = str(row.get("name") or "").strip()
         if not name or row.get("changeRate") in (None, ""):
             continue
-        rate = float(str(row["changeRate"]).replace(",", ""))
+        change_pct, direction = _signed_pct(row["changeRate"])
         items.append({
             "name": name,
             "code": str(row.get("no") or ""),
-            "change_pct": f"{rate:+.2f}%" if rate else "0.00%",
-            "direction": "up" if rate > 0 else "down" if rate < 0 else "flat",
+            "change_pct": change_pct,
+            "direction": direction,
         })
     items.sort(key=lambda item: float(item["change_pct"].rstrip("%")), reverse=True)
     return items
@@ -184,11 +156,7 @@ async def fetch_sectors(limit: int = 12) -> list[dict]:
     if cached is not None:
         return cached[:limit]
     try:
-        async with _SEM:
-            client = await get_http_client("naver")
-            resp = await client.get(_SECTORS_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=_HTTP_TIMEOUT)
-            resp.raise_for_status()
-        items = _parse_sectors(resp.json())
+        items = _parse_sectors(await _get_json(_SECTORS_URL))
         if items:
             _sector_cache.set(key, items)
         return items[:limit]

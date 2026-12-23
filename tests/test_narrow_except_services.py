@@ -212,10 +212,10 @@ class MarketExceptionNarrowingTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_movers_and_calendar_catch_http_and_propagate_unexpected(self):
         movers._movers_cache.clear()
-        with patch.object(movers, "_get_html", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))):
+        with patch.object(movers, "_get_json", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))):
             self.assertEqual(await movers.fetch_market_movers("rising", "kospi"), [])
 
-        with patch.object(movers, "_get_html", new=AsyncMock(side_effect=_UnexpectedBug("bug"))):
+        with patch.object(movers, "_get_json", new=AsyncMock(side_effect=_UnexpectedBug("bug"))):
             with self.assertRaises(_UnexpectedBug):
                 await movers.fetch_market_movers("rising", "kospi")
 

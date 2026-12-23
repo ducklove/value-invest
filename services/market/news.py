@@ -1,28 +1,24 @@
-"""Naver-finance 주요 뉴스 scraper for the 투자정보 dashboard.
+"""네이버 증권 주요 뉴스 for the 투자정보 dashboard.
 
-Pulls the main finance news block (``/news/mainnews.naver``) — headline,
-source, timestamp, and a short summary — to fill the dashboard's main column
-with timely, Naver-style content. Public; no auth required. EUC-KR page,
-TTL-cached behind a semaphore so a slow upstream can't pin workers.
-
-이관 노트(ST-03): 루트 ``market_news.py`` 에서 이 패키지로 옮겨옴. 공유 httpx
-클라이언트(core.http)를 사용한다.
+Headline, source, timestamp and a short summary from the mobile news-list JSON
+API (옛 ``/news/mainnews.naver`` 페이지는 2026-12 에 없어졌다). Public; no auth
+required. TTL-cached behind a semaphore so a slow upstream can't pin workers.
 """
 
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
-
-from bs4 import BeautifulSoup, ParserRejectedMarkup
+import re
 
 from core.cache import FETCH_ERRORS, MemoryTTLCache, cached_fetch_result
 from core.http import get_http_client
 
 logger = logging.getLogger(__name__)
 
-_BASE = "https://finance.naver.com"
-_NEWS_URL = f"{_BASE}/news/mainnews.naver"
+_NEWS_URL = "https://m.stock.naver.com/api/news/list?category=mainnews&page=1&pageSize=20"
+_ARTICLE_URL = "https://n.news.naver.com/mnews/article/{office}/{article}"
 _NEWS_TTL = 180  # seconds — 주요 뉴스는 분 단위로만 바뀐다
 _news_cache = MemoryTTLCache("market.news", _NEWS_TTL)
 _SEM = asyncio.Semaphore(3)
@@ -30,46 +26,29 @@ _SEM = asyncio.Semaphore(3)
 # 로 더 짧은 timeout 을 건다. 커넥션 풀은 앱 매니저가 재사용한다.
 _HTTP_TIMEOUT = 6.0
 # 뉴스 섹션은 절대 예외를 올리지 않는다 — 네트워크·HTTP·파싱 오류를 모두 흡수.
-_NEWS_ERRORS = (*FETCH_ERRORS, AttributeError, LookupError, ParserRejectedMarkup)
+_NEWS_ERRORS = (*FETCH_ERRORS, AttributeError, LookupError)
 
 
-def _parse_news(html: str) -> list[dict]:
-    """Parse ``ul.newsList li`` blocks into {title, url, source, date, summary}.
+def _clean(value: object) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", html.unescape(str(value or "")))).strip()
 
-    The summary cell (``dd.articleSummary``) also carries .press/.bar/.wdate
-    child spans; we lift those out separately and keep only the lead text.
-    Pure (no network) so it can be unit-tested against saved fixture HTML.
-    """
-    soup = BeautifulSoup(html or "", "html.parser")
+
+def _parse_news(payload: object) -> list[dict]:
+    """뉴스 목록 JSON → {title, url, source, date, summary}. Pure (no network)."""
     items: list[dict] = []
-    for li in soup.select("ul.newsList li"):
-        a = li.select_one(".articleSubject a") or li.select_one("a")
-        if not a:
+    for row in payload if isinstance(payload, list) else []:
+        title = _clean(row.get("tit"))
+        office, article = str(row.get("oid") or ""), str(row.get("aid") or "")
+        if not title or not office.isdigit() or not article.isdigit():
             continue
-        title = a.get_text(strip=True)
-        if not title:
-            continue
-        href = a.get("href", "") or ""
-        url = href if href.startswith("http") else (_BASE + href)
-
-        press = li.select_one(".press")
-        wdate = li.select_one(".wdate")
-        source = press.get_text(strip=True) if press else ""
-        date = wdate.get_text(strip=True) if wdate else ""
-
-        summ_el = li.select_one(".articleSummary")
-        summary = ""
-        if summ_el:
-            for span in summ_el.select(".press, .bar, .wdate"):
-                span.extract()
-            summary = summ_el.get_text(" ", strip=True)
-
+        raw = str(row.get("dt") or "")
+        date = f"{raw[:4]}-{raw[4:6]}-{raw[6:8]} {raw[8:10]}:{raw[10:12]}:{raw[12:14]}" if len(raw) == 14 else ""
         items.append({
             "title": title,
-            "url": url,
-            "source": source,
+            "url": _ARTICLE_URL.format(office=office, article=article),
+            "source": _clean(row.get("ohnm")),
             "date": date,
-            "summary": summary,
+            "summary": _clean(row.get("subcontent")),
         })
     return items
 
@@ -83,7 +62,7 @@ async def _load_market_news() -> list[dict]:
             timeout=_HTTP_TIMEOUT,
         )
         resp.raise_for_status()
-    return _parse_news(resp.content.decode("euc-kr", errors="replace"))
+    return _parse_news(resp.json())
 
 
 async def fetch_market_news(limit: int = 8) -> list[dict]:

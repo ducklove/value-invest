@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from bs4 import ParserRejectedMarkup
 
 from services.market import news
 
@@ -57,7 +56,7 @@ async def test_upstream_error_without_history_returns_empty():
 
 @pytest.mark.parametrize(
     "exc",
-    [AttributeError("layout changed"), IndexError("no rows"), ParserRejectedMarkup("bad markup")],
+    [AttributeError("layout changed"), IndexError("no rows"), ValueError("not json")],
 )
 async def test_parse_failure_is_swallowed(exc):
     async def broken():
