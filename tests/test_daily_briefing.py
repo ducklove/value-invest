@@ -732,6 +732,38 @@ class GenerateBriefingTests(DailyBriefingHarness):
         self.assertNotIn("해외 그룹 성과", prompt)
         self.assertNotIn("야간선물", prompt)
 
+    async def test_every_briefing_type_disables_hidden_reasoning(self):
+        """숨은 추론이 출력 한도를 다 쓰면 본문이 비어 템플릿으로 폴백한다."""
+        await app_settings_repo.set_app_setting("OPENROUTER_API_KEY", "sk-or-test", is_secret=True)
+        await app_settings_repo.set_app_setting("AI_TIER_MODEL::LIGHT", "qwen/qwen3.8-flash")
+
+        async def fake_post(*_args, **kwargs):
+            # 추론을 끄지 않으면 한도까지 추론만 하고 본문이 비는 모델을 흉내 낸다.
+            payload = kwargs["json"]
+            thinks = (payload.get("reasoning") or {}).get("effort") != "none"
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {
+                "model": payload["model"],
+                "choices": [{
+                    "finish_reason": "length" if thinks else "stop",
+                    "message": {"content": "" if thinks else "브리핑\n• 환율 점검\n• 수급 점검"},
+                }],
+                "usage": {"prompt_tokens": 120, "completion_tokens": payload["max_tokens"] if thinks else 45},
+            }
+            return resp
+
+        for kind in daily_briefing.BRIEFING_ORDER:
+            profile = daily_briefing.briefing_profile(kind)
+            ctx = self._minimal_context()
+            ctx.update(briefing_type=kind, briefing_title=profile["title"], briefing_name=profile["name"])
+            with self.subTest(kind=kind), \
+                 patch.object(daily_briefing, "build_briefing_context", new=AsyncMock(return_value=ctx)), \
+                 patch.object(httpx.AsyncClient, "post", new=AsyncMock(side_effect=fake_post)):
+                briefing = await daily_briefing.generate_briefing("u1", kind)
+                self.assertEqual(briefing["source"], "ai")
+        self.assertEqual([row["ok"] for row in await self._usage_rows()], [1, 1, 1])
+
     async def test_too_short_llm_response_falls_back_to_template(self):
         await app_settings_repo.set_app_setting("OPENROUTER_API_KEY", "sk-or-test", is_secret=True)
         resp = MagicMock()

@@ -1177,9 +1177,10 @@ async def generate_briefing(google_sub: str, briefing_type: object = None) -> di
                 {"role": "user", "content": build_prompt(context, custom_instructions)},
             ],
             "max_tokens": MAX_TOKENS,
-            # 모닝은 수치를 직접 렌더하므로 짧은 해설만 생성한다. 숨은 추론이
-            # 1600 토큰을 모두 소모해 본문이 비는 모델에는 기본 최소/없음 정책을 쓴다.
-            **ai_config.openrouter_reasoning_controls(model, effort=None if profile["kind"] == "morning" else "low"),
+            # 주어진 수치를 옮겨 쓰는 짧은 글이라 추론이 필요 없다. effort 단계를
+            # 지원하지 않는 모델(qwen flash)은 "low"도 상한 없이 추론해 MAX_TOKENS 를
+            # 다 쓰고 본문이 비므로, 모든 종류에 기본 최소/없음 정책을 쓴다.
+            **ai_config.openrouter_reasoning_controls(model),
         }
         result = await ai_client.post_chat_completion(
             feature=FEATURE,
