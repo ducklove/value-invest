@@ -52,10 +52,15 @@ def _futures_cash(account: dict) -> tuple[float | None, dict] | None:
     return first(_FUTURES_DEPOSITS), {key: value for key, value in detail.items() if value is not None}
 
 
+async def _held_names(user: str) -> dict[str, str]:
+    """NH가 해외 종목명을 비워 보내는 행은 보유종목 이름으로 채운다."""
+    return {row["stock_code"]: row["stock_name"] for row in await portfolio.get_portfolio(user)}
+
+
 async def trades(user: str, account_id: str | None = None, limit: int = DEFAULT_LIMIT) -> dict:
     """증권사 체결(일자·종목·매매구분 합계)과 직접 입력한 매매·환전을 최신순으로 합친다."""
     selected, names, default_id = await _accounts(user, account_id)
-    held = {row["stock_code"]: row["stock_name"] for row in await portfolio.get_portfolio(user)}
+    held = await _held_names(user)
     items = []
     for row in await broker_trades.recent(user, account_id, limit):
         items.append({
@@ -141,11 +146,13 @@ async def dividends(user: str, account_id: str | None = None, limit: int = DEFAU
     records = await broker_activity.dividend_records(user)
     receipts = await dividend_receipts.list_receipts(user, -1, verify=False)
     paired = pair_receipts(receipts, records)
+    held = await _held_names(user)
     items = []
     for row in [*records, *({**row, "adjustment": True} for row in await broker_activity.dividend_adjustments(user))]:
+        code = row["stock_code"] or row["symbol"] or ""
         items.append({
             "date": row["date"], "account_id": row["account_id"], "source": "broker", "adjustment": bool(row.get("adjustment")),
-            "stock_code": row["stock_code"] or row["symbol"] or "", "stock_name": row["stock_name"] or "", "currency": row["currency"],
+            "stock_code": code, "stock_name": row["stock_name"] or held.get(code, ""), "currency": row["currency"],
             "gross_amount": row["gross_amount"], "tax_amount": row["tax_amount"], "domestic_tax_krw": row["domestic_tax_krw"],
             "net_amount": row["net_amount"], "net_krw": row["income_krw"],
             "verification": NEEDS_REVIEW if row["kind"] == "review" else "nh_confirmed"})

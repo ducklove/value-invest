@@ -193,7 +193,7 @@ class OverviewTests(OverviewBase):
         base = {"stock_code": "005930", "symbol": "", "stock_name": "삼성전자", "currency": "KRW", "gross_amount": 1000, "tax_amount": 154,
                 "domestic_tax_krw": 0, "fx_rate": 1, "nh_dividend": True}
         entries = [("dividend", 846, {**base, "date": "2026-12-10", "booked_date": "2026-12-10", "net_amount": 846}),
-                   ("review", None, {**base, "date": "2026-12-01", "booked_date": "2026-12-01", "net_amount": None}),
+                   ("review", None, {**base, "stock_code": "EUN2.DE", "stock_name": "", "date": "2026-12-01", "booked_date": "2026-12-01", "net_amount": None}),
                    ("dividend", 500, {**base, "date": "2026-03-10", "nh_dividend": False, "adjustment": "tax_refund", "net_amount": 500})]
         receipt = {"account_id": self.aid, "stock_code": "005930", "stock_name": "삼성전자", "currency": "KRW", "received_date": "2026-12-10",
                    "gross_amount": 1000, "tax_amount": 154, "net_amount": 846, "amount_krw": 846}
@@ -205,7 +205,8 @@ class OverviewTests(OverviewBase):
             for index, row in enumerate((receipt, other)):
                 await db.execute("INSERT INTO portfolio_dividend_receipts (google_sub,request_id,stock_code,fingerprint,result_json,created_at) VALUES ('u1',?,?,'f',?,'t')",
                                  (str(index), row["stock_code"], json.dumps(row)))
-        with patch.object(service, "now_kst", lambda: NOW):
+        names = AsyncMock(return_value=[{"stock_code": "EUN2.DE", "stock_name": "유로스톡스50"}])
+        with patch.object(service, "now_kst", lambda: NOW), patch.object(service.portfolio, "get_portfolio", names):
             data = await service.dividends("u1")
             mine = await service.dividends("u1", self.default)
         self.assertEqual([(row["date"], row["source"]) for row in data["items"]],
@@ -214,6 +215,7 @@ class OverviewTests(OverviewBase):
         self.assertEqual(data["year"], {"net_krw": 1646, "count": 3, "unconverted": 1})
         self.assertEqual((data["items"][1]["verification"], data["items"][3]["adjustment"]), ("needs_review", True))
         self.assertEqual([row["stock_code"] for row in mine["items"]], ["035720"])
+        self.assertEqual(data["items"][1]["stock_name"], "유로스톡스50")
 
     async def test_routes_require_login_and_return_refresh_errors(self):
         app = create_app()
