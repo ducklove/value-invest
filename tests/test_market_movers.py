@@ -39,31 +39,21 @@ class MarketMoversParserTests(unittest.TestCase):
 
 
 class SectorParserTests(unittest.TestCase):
-    def _sector_html(self) -> str:
-        return (FIXTURES / "naver_sise_group.html").read_text(encoding="utf-8")
+    def test_parse_sectors_signs_sorts_and_skips_incomplete(self):
+        rows = market_movers._parse_sectors({"groups": [
+            {"no": 318, "name": "종이와목재", "changeRate": "-1.10"},
+            {"no": 278, "name": "반도체와반도체장비", "changeRate": "3.53"},
+            {"no": 1, "name": "보합", "changeRate": "0.00"},
+            {"no": 2, "name": "값 없음", "changeRate": None},
+        ]})
+        self.assertEqual(rows, [
+            {"name": "반도체와반도체장비", "code": "278", "change_pct": "+3.53%", "direction": "up"},
+            {"name": "보합", "code": "1", "change_pct": "0.00%", "direction": "flat"},
+            {"name": "종이와목재", "code": "318", "change_pct": "-1.10%", "direction": "down"},
+        ])
 
-    def test_parse_sector_table(self):
-        rows = market_movers._parse_sector_table(self._sector_html())
-        self.assertEqual(len(rows), 3)
-        self.assertEqual(rows[0]["name"], "전자제품")
-        self.assertEqual(rows[0]["change_pct"], "+29.19%")
-        self.assertEqual(rows[0]["direction"], "up")
-
-    def test_sector_direction_from_sign(self):
-        html = (
-            '<table class="type_1"><tr><th>업종명</th><th>전일대비</th></tr>'
-            '<tr><td><a href="/sise/sise_group_detail.naver?no=1">철강</a></td>'
-            '<td class="number">-2.50%</td></tr>'
-            '<tr><td><a href="/sise/sise_group_detail.naver?no=2">은행</a></td>'
-            '<td class="number">0.00%</td></tr></table>'
-        )
-        rows = market_movers._parse_sector_table(html)
-        self.assertEqual(rows[0]["direction"], "down")
-        self.assertEqual(rows[1]["direction"], "flat")
-
-    def test_parse_empty_sector_table(self):
-        self.assertEqual(market_movers._parse_sector_table(""), [])
-        self.assertEqual(market_movers._parse_sector_table("<div>nope</div>"), [])
+    def test_parse_empty_payload(self):
+        self.assertEqual(market_movers._parse_sectors({}), [])
 
 
 class InvestorFlowsParserTests(unittest.TestCase):

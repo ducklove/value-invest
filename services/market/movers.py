@@ -37,6 +37,8 @@ _KINDS: dict[str, tuple[str, str | None]] = {
 
 _MOVERS_TTL = 90  # seconds — rankings move intraday but not every second
 _movers_cache = MemoryTTLCache("market.movers", _MOVERS_TTL)
+# 업종 79개가 한 쪽에 다 온다. 옛 sise_group 페이지는 2026-12 새 사이트로 넘어가며 없어졌다.
+_SECTORS_URL = "https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100"
 _SECTOR_TTL = 120  # 업종 등락은 더 천천히 움직인다
 _sector_cache = MemoryTTLCache("market.sectors", _SECTOR_TTL)
 _FLOWS_TTL = 600  # 투자자별 매매동향은 장 마감 후 1회 확정 — 길게 캐시
@@ -157,49 +159,36 @@ def _stale(cache: MemoryTTLCache, key: str, limit: int) -> list[dict]:
     return []
 
 
-def _parse_sector_table(html: str) -> list[dict]:
-    """Parse 업종별 시세 (sise_group?type=upjong) into {name, code, change_pct, direction}.
-
-    The page is a ``table.type_1`` of 업종명 · 전일대비(등락률) · 상승/보합/하락
-    counts. Direction comes from the 등락률 sign (no .blind marker here). Pure.
-    """
-    soup = BeautifulSoup(html or "", "html.parser")
-    table = soup.select_one("table.type_1")
-    if not table:
-        return []
+def _parse_sectors(payload: dict) -> list[dict]:
+    """네이버 업종 목록 JSON → {name, code, change_pct, direction}. Pure."""
     items: list[dict] = []
-    for tr in table.find_all("tr"):
-        a = tr.select_one("a[href*='sise_group_detail']")
-        if not a:
+    for row in payload.get("groups") or []:
+        name = str(row.get("name") or "").strip()
+        if not name or row.get("changeRate") in (None, ""):
             continue
-        tds = tr.find_all("td")
-        if len(tds) < 2:
-            continue
-        change_pct = tds[1].get_text(" ", strip=True).replace(" ", "")
-        direction = (
-            "up" if change_pct.startswith("+")
-            else "down" if change_pct.startswith("-")
-            else "flat"
-        )
-        number = re.search(r"[?&]no=(\d+)", str(a.get("href") or ""))
+        rate = float(str(row["changeRate"]).replace(",", ""))
         items.append({
-            "name": a.get_text(strip=True),
-            "code": number.group(1) if number else "",
-            "change_pct": change_pct,
-            "direction": direction,
+            "name": name,
+            "code": str(row.get("no") or ""),
+            "change_pct": f"{rate:+.2f}%" if rate else "0.00%",
+            "direction": "up" if rate > 0 else "down" if rate < 0 else "flat",
         })
+    items.sort(key=lambda item: float(item["change_pct"].rstrip("%")), reverse=True)
     return items
 
 
 async def fetch_sectors(limit: int = 12) -> list[dict]:
-    """Fetch 업종별 등락 (cached). Naver pre-sorts by 등락률 descending."""
+    """Fetch 업종별 등락 (cached), 등락률 내림차순."""
     key = "upjong"
     cached = _sector_cache.get(key)
     if cached is not None:
         return cached[:limit]
-    url = f"{_BASE}/sise/sise_group.naver?type=upjong"
     try:
-        items = _parse_sector_table(await _get_html(url))
+        async with _SEM:
+            client = await get_http_client("naver")
+            resp = await client.get(_SECTORS_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=_HTTP_TIMEOUT)
+            resp.raise_for_status()
+        items = _parse_sectors(resp.json())
         if items:
             _sector_cache.set(key, items)
         return items[:limit]
