@@ -1,7 +1,7 @@
 """Naver market rankings (시총상위·거래상위·급상승·급하락), 업종 등락, 투자자 매매동향.
 
-Fills the 투자정보 dashboard with dense, Naver-style ranking content. Rankings
-and sectors come from the m.stock.naver.com JSON API.
+Fills the 투자정보 dashboard with dense, Naver-style ranking content. All of it
+comes from the m.stock.naver.com JSON API.
 
 Results are TTL-cached so a dashboard refresh doesn't re-hit Naver every time,
 and bounded by a semaphore + deadline so a slow upstream can't pin workers.
@@ -11,19 +11,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import httpx
-from bs4 import BeautifulSoup
 
 from core.cache import MemoryTTLCache
 from core.http import get_http_client
+from domain.market_calendar import is_trading_day
 from domain.timeutil import KST
 
 logger = logging.getLogger(__name__)
 _SCRAPE_ERRORS = (httpx.HTTPError, TimeoutError, ValueError, TypeError, AttributeError)
 
-_BASE = "https://finance.naver.com"
 # 옛 순위 페이지(sise_market_sum 등)는 2026-12 새 사이트로 넘어가며 없어졌다.
 _RANKING_URL = "https://m.stock.naver.com/api/stocks/{sort}/{market}?page=1&pageSize=30"
 # kind -> (네이버 정렬 키, 보조 지표 필드 또는 None)
@@ -40,28 +39,13 @@ _movers_cache = MemoryTTLCache("market.movers", _MOVERS_TTL)
 _SECTORS_URL = "https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100"
 _SECTOR_TTL = 120  # 업종 등락은 더 천천히 움직인다
 _sector_cache = MemoryTTLCache("market.sectors", _SECTOR_TTL)
+# 옛 investorDealTrendDay 페이지는 HTTP 410만 돌려준다(2026-12 확인).
+_TREND_URL = "https://m.stock.naver.com/api/index/{}/trend"
+_FLOWS_LOOKBACK_DAYS = 10  # 명절 연휴를 넘길 만큼
 _FLOWS_TTL = 600  # 투자자별 매매동향은 장 마감 후 1회 확정 — 길게 캐시
 _flows_cache = MemoryTTLCache("market.flows", _FLOWS_TTL)
 _SEM = asyncio.Semaphore(3)
 _HTTP_TIMEOUT = httpx.Timeout(6.0, connect=3.0)
-
-
-async def _get_html(url: str) -> str:
-    """Fetch a Naver finance page and decode EUC-KR. Bounded by _SEM/timeout."""
-    async with _SEM:
-        # 공유 "naver" 클라이언트(풀 재사용)에서 per-request timeout 적용.
-        client = await get_http_client("naver")
-        resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=_HTTP_TIMEOUT)
-        resp.raise_for_status()
-    return resp.content.decode("euc-kr", errors="replace")
-
-
-def _direction_from_blind(text: str) -> str:
-    if text in ("상승", "상한가"):
-        return "up"
-    if text in ("하락", "하한가"):
-        return "down"
-    return "flat"
 
 
 async def _get_json(url: str) -> dict:
@@ -175,48 +159,55 @@ def _flow_dir(value: str) -> str:
     return "flat"
 
 
-def _parse_investor_trend(html: str) -> dict | None:
-    """Parse 투자자별 매매동향 (investorDealTrendDay) — most recent business day.
+def _parse_investor_trend(payload: dict) -> dict | None:
+    """네이버 지수 투자자별 매매동향 JSON → {date, individual, foreign, institution}. Pure.
 
-    The page's ``table.type_1`` lists 날짜 · 개인 · 외국인 · 기관계 · … with the
-    newest day first. Returns {date, individual, foreign, institution} (순매수,
-    단위 억원) for that first data row, or None. Pure (no network).
+    순매수, 단위 억원. 휴장일과 장 시작 전에는 셋 다 0으로 오므로 값이 없는 것으로 본다.
     """
-    soup = BeautifulSoup(html or "", "html.parser")
-    table = soup.select_one("table.type_1")
-    if not table:
+    bizdate = str(payload.get("bizdate") or "")
+    # "+"는 표시하는 쪽(브리핑)이 붙인다. 음수 부호만 남긴다.
+    values = {
+        key: str(payload.get(field) or "").strip().removeprefix("+")
+        for key, field in (
+            ("individual", "personalValue"),
+            ("foreign", "foreignValue"),
+            ("institution", "institutionalValue"),
+        )
+    }
+    if len(bizdate) != 8 or not all(values.values()) or all(_flow_dir(v) == "flat" for v in values.values()):
         return None
-    for tr in table.find_all("tr"):
-        tds = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
-        # data rows lead with a date like "26.05.29"
-        if len(tds) >= 4 and tds[0] and "." in tds[0] and any(c.isdigit() for c in tds[0]):
-            individual, foreign, institution = tds[1], tds[2], tds[3]
-            return {
-                "date": tds[0],
-                "individual": {"value": individual, "direction": _flow_dir(individual)},
-                "foreign": {"value": foreign, "direction": _flow_dir(foreign)},
-                "institution": {"value": institution, "direction": _flow_dir(institution)},
-            }
+    return {
+        "date": f"{bizdate[2:4]}.{bizdate[4:6]}.{bizdate[6:]}",
+        **{key: {"value": value, "direction": _flow_dir(value)} for key, value in values.items()},
+    }
+
+
+async def _fetch_latest_investor_trend(index_code: str, today: date) -> dict | None:
+    """오늘부터 거슬러 올라가며 실제 수급이 있는 가장 최근 영업일 값을 찾는다."""
+    for offset in range(_FLOWS_LOOKBACK_DAYS):
+        day = today - timedelta(days=offset)
+        if is_trading_day(day) is False:  # None(달력 없는 연도)이면 조회해 본다
+            continue
+        row = _parse_investor_trend(await _get_json(f"{_TREND_URL.format(index_code)}?bizdate={day:%Y%m%d}"))
+        if row:
+            return row
     return None
 
 
 async def fetch_investor_flows() -> dict:
     """Fetch 코스피·코스닥 투자자별 순매수 (개인/외국인/기관, 최근 영업일).
 
-    Naver shows the latest business day on/below the given ``bizdate``, so we
-    pass today's KST date and the first row is always the most recent session.
+    장중에는 오늘 누적치, 장 시작 전·휴장일에는 직전 영업일 값이다.
     TTL-cached; stale fallback on upstream failure.
     """
     cached = _flows_cache.get("flows")
     if cached is not None:
         return cached
-    # bizdate를 미래로 줘도 가장 가까운 과거 영업일을 반환하므로 KST '오늘'이면 충분
-    today = datetime.now(KST).strftime("%Y%m%d")
+    today = datetime.now(KST).date()
     out: dict = {}
     try:
-        for sosok, key in (("01", "kospi"), ("02", "kosdaq")):
-            url = f"{_BASE}/sise/investorDealTrendDay.naver?bizdate={today}&sosok={sosok}"
-            row = _parse_investor_trend(await _get_html(url))
+        for index_code, key in (("KOSPI", "kospi"), ("KOSDAQ", "kosdaq")):
+            row = await _fetch_latest_investor_trend(index_code, today)
             if row:
                 out[key] = row
         if out:

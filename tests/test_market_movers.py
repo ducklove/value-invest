@@ -1,12 +1,13 @@
 import unittest
-from pathlib import Path
+from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
+import httpx
+
+from domain.timeutil import KST
 from routes import stocks as stocks_route
 from services.market import movers as market_movers
 from services.market import news as market_news
-
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 class MarketMoversParserTests(unittest.TestCase):
@@ -62,20 +63,20 @@ class SectorParserTests(unittest.TestCase):
         self.assertEqual(market_movers._parse_sectors({}), [])
 
 
-class InvestorFlowsParserTests(unittest.TestCase):
-    def _trend_html(self) -> str:
-        return (FIXTURES / "naver_investor_trend.html").read_text(encoding="utf-8")
+def _trend(bizdate: str, personal: str = "0", foreign: str = "0", institutional: str = "0") -> dict:
+    return {"bizdate": bizdate, "personalValue": personal,
+            "foreignValue": foreign, "institutionalValue": institutional}
 
-    def test_parse_investor_trend_first_row(self):
-        row = market_movers._parse_investor_trend(self._trend_html())
-        self.assertIsNotNone(row)
-        self.assertEqual(row["date"], "26.05.29")
-        # 개인/외국인/기관계 순서 + 부호로 방향 판정
-        self.assertEqual(row["individual"]["value"], "-14,054")
-        self.assertEqual(row["individual"]["direction"], "down")
-        self.assertEqual(row["foreign"]["direction"], "down")
-        self.assertEqual(row["institution"]["value"], "23,688")
-        self.assertEqual(row["institution"]["direction"], "up")
+
+class InvestorFlowsParserTests(unittest.TestCase):
+    def test_parse_investor_trend(self):
+        row = market_movers._parse_investor_trend(_trend("20260529", "-14,054", "-10,421", "+23,688"))
+        self.assertEqual(row, {
+            "date": "26.05.29",
+            "individual": {"value": "-14,054", "direction": "down"},
+            "foreign": {"value": "-10,421", "direction": "down"},
+            "institution": {"value": "23,688", "direction": "up"},
+        })
 
     def test_flow_direction_helper(self):
         self.assertEqual(market_movers._flow_dir("23,688"), "up")
@@ -83,9 +84,59 @@ class InvestorFlowsParserTests(unittest.TestCase):
         self.assertEqual(market_movers._flow_dir("0"), "flat")
         self.assertEqual(market_movers._flow_dir(""), "flat")
 
-    def test_parse_investor_trend_missing(self):
-        self.assertIsNone(market_movers._parse_investor_trend(""))
-        self.assertIsNone(market_movers._parse_investor_trend("<table class='type_1'></table>"))
+    def test_single_zero_is_a_real_value(self):
+        row = market_movers._parse_investor_trend(_trend("20260529", "-100", "0", "+100"))
+        self.assertEqual(row["foreign"], {"value": "0", "direction": "flat"})
+
+    def test_all_zero_or_incomplete_is_not_a_value(self):
+        self.assertIsNone(market_movers._parse_investor_trend(_trend("20261223")))
+        self.assertIsNone(market_movers._parse_investor_trend({}))
+        self.assertIsNone(market_movers._parse_investor_trend(
+            {"bizdate": "20260529", "personalValue": "-1", "foreignValue": None, "institutionalValue": "+1"}))
+
+
+class InvestorFlowsFetchTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        market_movers._flows_cache.clear()
+        self.addCleanup(market_movers._flows_cache.clear)
+
+    async def _fetch(self, now: datetime, published: dict[str, tuple[str, str, str]]):
+        """published에 없는 날짜는 네이버처럼 0으로 답한다. (결과, 조회한 날짜들)"""
+        asked = []
+
+        async def fake_get_json(url):
+            bizdate = url.rsplit("=", 1)[1]
+            asked.append((url.split("/index/")[1].split("/")[0], bizdate))
+            return _trend(bizdate, *published.get(bizdate, ()))
+
+        with patch.object(market_movers, "datetime") as clock, \
+             patch.object(market_movers, "_get_json", new=fake_get_json):
+            clock.now.return_value = now
+            return await market_movers.fetch_investor_flows(), asked
+
+    async def test_intraday_uses_today(self):
+        flows, asked = await self._fetch(
+            datetime(2026, 12, 23, 10, 0, tzinfo=KST),
+            {"20261223": ("-2,631", "+708", "+1,952"), "20261222": ("+10,009", "-11,294", "+61")})
+        self.assertEqual(flows["kospi"]["date"], "26.12.23")
+        self.assertEqual(flows["kosdaq"]["foreign"], {"value": "708", "direction": "up"})
+        self.assertEqual(asked, [("KOSPI", "20261223"), ("KOSDAQ", "20261223")])
+
+    async def test_before_open_falls_back_past_weekend_and_holiday(self):
+        # 월요일 개장 전. 금요일(12-25)은 휴장이라 목요일 값이 최근이다.
+        flows, asked = await self._fetch(
+            datetime(2026, 12, 28, 8, 0, tzinfo=KST), {"20261224": ("+10", "-30", "+20")})
+        self.assertEqual(flows["kospi"]["date"], "26.12.24")
+        self.assertEqual([day for code, day in asked if code == "KOSPI"], ["20261228", "20261224"])
+
+    async def test_no_published_value_returns_empty_and_is_not_cached(self):
+        flows, _ = await self._fetch(datetime(2026, 12, 23, 10, 0, tzinfo=KST), {})
+        self.assertEqual(flows, {})
+        self.assertIsNone(market_movers._flows_cache.get("flows"))
+
+    async def test_upstream_error_returns_empty(self):
+        with patch.object(market_movers, "_get_json", new=AsyncMock(side_effect=httpx.ConnectError("down"))):
+            self.assertEqual(await market_movers.fetch_investor_flows(), {})
 
 
 class MarketSummaryRouteTests(unittest.IsolatedAsyncioTestCase):
