@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from domain.broker_assets import is_futures_value
 from domain.portfolio_order import initial_order_key
 from repositories import account_holdings as holdings
-from repositories import broker_activity, broker_cash_reviews, brokers, futures_pairs, portfolio_order
+from repositories import broker_activity, broker_cash_reviews, broker_trades, brokers, futures_pairs, portfolio_order
 from repositories.broker_secrets import BrokerError
 from repositories.db import transaction
 from services.brokers import activity, cash_trades
@@ -111,6 +111,8 @@ async def sync_account(user: str, aid: str, *, include_activity: bool = False, s
                     await broker_activity.store(user, link, entries)
                     if isinstance(entries, activity.ActivityBatch):
                         await broker_cash_reviews.store_evidence(db, user, link, entries)
+                        if entries.stock_trades is not None:
+                            await broker_trades.replace_overseas(db, user, link, entries.stock_trades, entries.start, entries.end)
                 elif activity_error:
                     await broker_activity.set_error(user, aid, activity_error)
                 if trades is not None:

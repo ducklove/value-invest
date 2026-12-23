@@ -53,6 +53,7 @@ def _register_feature_routers(app: FastAPI) -> None:
     from routes.journal import router as journal_router
     from routes.portfolio_distributions import router as portfolio_distributions_router
     from routes.portfolio_exposure import router as portfolio_exposure_router
+    from routes.portfolio_overview import router as portfolio_overview_router
     from routes.portfolio_reports import router as portfolio_reports_router
     from routes.portfolio_risk import router as portfolio_risk_router
     from routes.portfolio_trades import router as portfolio_trades_router
@@ -70,6 +71,7 @@ def _register_feature_routers(app: FastAPI) -> None:
         portfolio_router,
         portfolio_trades_router,
         portfolio_distributions_router,
+        portfolio_overview_router,
         action_board_router,
         accounts_router,
         broker_accounts_router,

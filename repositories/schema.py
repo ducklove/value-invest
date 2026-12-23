@@ -996,6 +996,35 @@ CREATE TABLE IF NOT EXISTS broker_realized_pnl_state (
     PRIMARY KEY (account_id, year, market)
 );
 
+-- NH 체결 이력(services/brokers/trade_history.py). 일자·종목·매매구분별 합계이며 잔고·현금·NAV를 바꾸지 않는다.
+-- 국내 trade_date는 주문일, 해외는 증권사 거래내역의 처리일(결제일)이다.
+CREATE TABLE IF NOT EXISTS broker_trade_fills (
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    account_fingerprint TEXT NOT NULL,
+    market TEXT NOT NULL CHECK (market IN ('domestic', 'overseas')),
+    trade_date TEXT NOT NULL,
+    stock_code TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    stock_name TEXT NOT NULL,
+    side TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
+    currency TEXT NOT NULL,
+    quantity REAL NOT NULL,
+    amount REAL NOT NULL,
+    fills INTEGER NOT NULL,
+    PRIMARY KEY (google_sub, account_fingerprint, market, trade_date, stock_code, symbol, side, currency)
+);
+CREATE INDEX IF NOT EXISTS idx_broker_trade_fills_recent ON broker_trade_fills(google_sub, trade_date);
+-- 국내 체결을 조회한 날짜. fetched_at의 날짜가 trade_date보다 뒤면 확정이라 다시 조회하지 않는다.
+CREATE TABLE IF NOT EXISTS broker_trade_days (
+    google_sub TEXT NOT NULL REFERENCES users(google_sub) ON DELETE CASCADE,
+    account_id TEXT NOT NULL REFERENCES portfolio_accounts(account_id) ON DELETE CASCADE,
+    account_fingerprint TEXT NOT NULL,
+    trade_date TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (google_sub, account_fingerprint, trade_date)
+);
+
 -- NH 주식선물 롤오버 주문 원장(services/brokers/futures_rollover.py). 전송 전에 기록하고
 -- 응답을 모르는 주문은 unknown으로 남긴다. 같은 주문을 자동 재전송하지 않는다.
 CREATE TABLE IF NOT EXISTS futures_rollovers (

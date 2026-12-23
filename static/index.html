@@ -1875,6 +1875,16 @@ const IS_LOCALHOST = ['localhost', '127.0.0.1', '[::1]'].includes(window.locatio
   <details class="pf-trade-history"><summary>최근 분배금 출금 내역</summary><div id="pfDistributionHistory"></div></details>
 </dialog>
 <script type="application/x-feature-script" data-feature="distributions" data-src="./js/portfolio-distributions.js"></script>
+<dialog id="pfOverviewDialog" class="pf-trade-dialog pf-overview-dialog" aria-labelledby="pfOverviewTitle">
+  <div class="pf-trade-header"><h2 id="pfOverviewTitle">최근 매매 기록</h2><button id="pfOverviewClose" type="button" aria-label="내역 닫기">×</button></div>
+  <p id="pfOverviewStatus" class="pf-trade-help" role="status"></p>
+  <div id="pfOverviewContent"></div>
+  <div id="pfOverviewRecord" class="pf-ov-record" hidden>
+    <form id="pfOverviewRecordForm"><label>직접 기록할 계좌<select id="pfOverviewAccount"></select></label><button id="pfOverviewRecordButton" class="pf-add-btn" type="submit">기록하기</button></form>
+    <p class="pf-trade-help">선택한 계좌 화면으로 이동해 입력합니다. 증권사 연동 계좌는 잔고가 자동 반영되어 직접 기록하지 않습니다.</p>
+  </div>
+</dialog>
+<script type="application/x-feature-script" data-feature="overview" data-src="./js/portfolio-account-overview.js"></script>
 <script src="./js/portfolio-cashflows.js" defer></script>
 <script src="./js/portfolio-alerts.js" defer></script>
 <script src="./js/portfolio-popup-trends.js" defer></script>

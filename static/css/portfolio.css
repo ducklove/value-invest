@@ -4750,3 +4750,34 @@ body.pf-memo-col-visible:not(.pf-mobile-simple) .pf-memo-badge { display: none !
   .pf-modal-footer { flex-wrap: wrap; padding: 10px 12px; }
   .pf-grp-table-wrap { max-width: 100%; }
 }
+
+/* 전체 계좌 합산의 최근 매매·예수금·배당 조회 창 */
+.pf-ov-day h3 { margin: 18px 0 2px; font-size: 13px; color: var(--text-secondary); }
+.pf-ov-day ul { margin: 0; padding: 0; list-style: none; }
+.pf-ov-day li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.pf-ov-day small, .pf-ov-sums small { display: block; margin-top: 3px; color: var(--text-secondary); font-size: 12px; font-weight: 400; }
+.pf-ov-side { flex: 0 0 auto; padding: 3px 7px; border-radius: 5px; font-size: 12px; font-weight: 600; background: var(--surface-muted); }
+.pf-ov-side.buy { color: var(--up); background: var(--up-tint); }
+.pf-ov-side.sell { color: var(--down); background: var(--down-tint); }
+.pf-ov-main { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pf-ov-num { flex: 0 0 auto; max-width: 55%; text-align: right; font-variant-numeric: tabular-nums; }
+.pf-ov-sums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.pf-ov-sums > div, .pf-ov-total { padding: 12px 14px; border-radius: 8px; background: var(--surface-muted); }
+.pf-ov-sums span { display: block; font-size: 12px; color: var(--text-secondary); }
+.pf-ov-sums strong { display: block; margin-top: 4px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.pf-ov-total { margin: 12px 0 4px; }
+.pf-ov-account { padding: 14px; border-bottom: 1px solid var(--border); }
+.pf-ov-total h3, .pf-ov-account h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.pf-ov-total h3 strong, .pf-ov-account h3 strong { font-variant-numeric: tabular-nums; }
+.pf-ov-total dl, .pf-ov-account dl { margin: 8px 0 0; font-size: 13px; }
+.pf-ov-total dl > div, .pf-ov-account dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.pf-ov-total dt, .pf-ov-account dt { color: var(--text-secondary); }
+.pf-ov-total dd, .pf-ov-account dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.pf-ov-total dd small, .pf-ov-account dd small { margin-left: 8px; color: var(--text-secondary); }
+.pf-ov-account p { margin: 6px 0 0; }
+.pf-ov-empty { padding: 24px 0; text-align: center; color: var(--text-secondary); }
+.pf-ov-record { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.pf-ov-record form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.pf-ov-record label { flex: 1 1 180px; font-size: 13px; font-weight: 600; }
+.pf-ov-record select { display: block; width: 100%; min-height: 42px; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+.pf-ov-record button { min-height: 42px; }

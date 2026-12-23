@@ -95,7 +95,7 @@ function pfResetAccounts() {
   PfStore.items = [];
   safeStorageRemove('valueInvestPortfolioSnapshot:v2');
   pfConnectNamuhQuotes();
-  for (const id of ['pfNhDialog', 'pfAccountsDialog']) {
+  for (const id of ['pfNhDialog', 'pfAccountsDialog', 'pfOverviewDialog']) {
     const dialog = _pfAccountEl(id);
     if (dialog?.open) dialog.close();
   }
@@ -110,6 +110,12 @@ function pfResetAccounts() {
 function pfAccountNeedsSelection() {
   const current = PfAccounts.rows.find(row => row.account_id === PfStore.accountId);
   return current?.broker || (!PfStore.accountId && (PfAccounts.rows.length > 1 || PfAccounts.rows.some(row => row.broker)));
+}
+
+// 입력할 계좌가 정해지지 않은 화면의 상단 버튼은 계좌 관리 대신 합산 내역을 연다(portfolio-account-overview.js).
+function pfOverviewKind(target) {
+  return target.closest('.js-pf-trade') ? 'trades' : target.closest('.js-pf-cashflow') ? 'cash'
+    : target.closest('.js-pf-distribution') ? 'dividends' : null;
 }
 
 async function pfOpenAccountManager(code = null) {
@@ -448,7 +454,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.target.closest('.js-pf-account-detail')) { event.preventDefault(); pfOpenAccountManager(event.target.closest('tr[data-code]')?.dataset.code); return; }
     if (event.target.closest('.js-pf-trade,.js-pf-delete,.js-pf-distribution,.js-pf-cashflow,#pfAddToggle') && pfAccountNeedsSelection()) {
       event.preventDefault(); event.stopImmediatePropagation();
-      pfOpenAccountManager(event.target.closest('tr[data-code]')?.dataset.code);
+      const row = event.target.closest('tr[data-code]');
+      const kind = row ? null : pfOverviewKind(event.target);
+      if (kind) loadFeatureScripts('overview').then(() => pfOpenOverview(kind)).catch(error => reportApiError(error, '계좌 내역'));
+      else pfOpenAccountManager(row?.dataset.code);
     }
   }, true);
 });

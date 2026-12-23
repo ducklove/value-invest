@@ -139,6 +139,8 @@ class ActivityBatch(list):
         self.cash_summaries = cash_summaries
         self.start = start.isoformat()
         self.end = end.isoformat()
+        # 해외 체결 이력. 해외 거래내역을 조회하지 않은 가져오기는 None(저장된 이력 유지).
+        self.stock_trades: list[dict] | None = None
 
 
 def cash_income_summary(row: dict, link: dict, previous: dict | None) -> dict | None:
@@ -486,7 +488,22 @@ def _overseas_trade(row: dict) -> tuple[tuple, dict] | None:
     }
 
 
-async def _overseas_activity(user: str, link: dict, start: date, end: date, collected: dict) -> list[dict]:
+def overseas_fill(row: dict, stock_code: str = "") -> dict | None:
+    """해외 매수·매도 한 건의 표시용 이력. 예수금 대조(_overseas_trade)와 달리 전후 잔액 검산에 쓰지 않는다."""
+    side = {("매수", "외화증권매수"): "buy", ("매도", "외화증권매도"): "sell"}.get(
+        (_compact(row.get("act_trd_tp_nm")), _compact(row.get("sps_cd_nm"))))
+    day, currency = _ymd(row, "trd_dt"), str(row.get("cur_cd_nm") or "").strip().upper()
+    quantity, price = _lenient(row, "trd_qty"), _lenient(row, "trd_uit_pr")
+    if (not side or not day or currency not in CURRENCY_TO_FX_CODE or quantity is None or price is None
+            or quantity <= 0 or price <= 0):
+        return None
+    ticker, market = overseas_symbol(row.get("iem_cd"))
+    name = next((str(row[key]).strip() for key in ("iem_krl_nm", "iem_nm", "oss_iem_nm") if row.get(key)), "")
+    return {"date": day, "stock_code": stock_code, "symbol": f"{ticker} {market}".strip(), "stock_name": name[:80], "side": side,
+            "currency": currency, "quantity": float(quantity), "amount": float(quantity * price)}
+
+
+async def _overseas_activity(user: str, link: dict, start: date, end: date, collected: dict, fills: list | None = None) -> list[dict]:
     pages = await namuh.pages(user, link["credential_id"], GB_DAILY, {
         "act_no": link["account_no"], "iqr_sta_dt": start.strftime("%Y%m%d"), "iqr_end_dt": end.strftime("%Y%m%d"),
         # 00=전체, 00001=외화주식. 매매는 예수금 대조에만 쓰고 배당만 원장에 기록한다.
@@ -494,6 +511,14 @@ async def _overseas_activity(user: str, link: dict, start: date, end: date, coll
     }, "live")
     codes: dict[tuple, str] = {}
     trades: dict[tuple, tuple] = {}
+    history: dict[tuple, dict] = {}
+
+    async def code_of(row):
+        key = (str(row.get("iem_cd") or ""), str(row.get("cur_cd_nm") or "").strip().upper())
+        if key not in codes:
+            codes[key] = await resolve_overseas_code(*key)
+        return codes[key]
+
     for page in pages:
         _check_message(page)
         rows = page.get("Output_0")
@@ -513,16 +538,18 @@ async def _overseas_activity(user: str, link: dict, start: date, end: date, coll
                 if identity in trades and trades[identity] != trade:
                     raise BrokerError("같은 일련번호의 NH 해외 매매 내용이 다릅니다.")
                 trades[identity] = trade
+            fill = overseas_fill(row)
+            if fill and start.isoformat() <= fill["date"] <= end.isoformat():
+                # (처리일, 일련번호)가 유일하다. 연속조회 경계에서 겹친 행을 두 번 세지 않는다.
+                history[(fill["date"], str(row.get("trd_sno")))] = {**fill, "stock_code": await code_of(row)}
             if not overseas_dividend(row, link):
                 continue
-            currency = str(row.get("cur_cd_nm") or "").strip().upper()
-            key = (str(row.get("iem_cd") or ""), currency)
-            if key not in codes:
-                codes[key] = await resolve_overseas_code(*key)
-            data = overseas_dividend(row, link, codes[key])
+            data = overseas_dividend(row, link, await code_of(row))
             if not start.isoformat() <= data["booked_date"] <= end.isoformat():
                 raise BrokerError("NH 조회 기간 밖의 거래가 반환되었습니다.")
             _put(collected, data)
+    if fills is not None:
+        fills.extend(history.values())
     groups: dict[tuple, list] = {}
     for key, part in (trades[identity] for identity in sorted(trades)):
         groups.setdefault(key, []).append(part)
@@ -543,6 +570,10 @@ async def fetch(user: str, link: dict, start: date, end: date) -> list[dict]:
     await _domestic_dividends(user, link, start, end, collected, cash_summaries, cash_parts)
     summaries = [dict(zip(("booked_date", "date", "currency", "kind"), key), amount=float(amount), parts=cash_parts[key])
                  for key, amount in cash_summaries.items() if amount is not None]
+    fills = None
     if link.get("product", "stocks") == "stocks":
-        summaries.extend(await _overseas_activity(user, link, start, end, collected))
-    return ActivityBatch(collected.values(), summaries, start, end)
+        fills = []
+        summaries.extend(await _overseas_activity(user, link, start, end, collected, fills))
+    batch = ActivityBatch(collected.values(), summaries, start, end)
+    batch.stock_trades = fills
+    return batch

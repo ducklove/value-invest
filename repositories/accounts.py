@@ -252,8 +252,9 @@ async def delete_account(google_sub: str, account_id: str) -> None:
         held = await (await db.execute("SELECT 1 FROM account_holdings WHERE google_sub=? AND account_id=? LIMIT 1", (google_sub, account_id))).fetchone()
         linked = await (await db.execute("SELECT 1 FROM broker_account_links WHERE google_sub=? AND account_id=?", (google_sub, account_id))).fetchone()
         history = await (await db.execute("SELECT 1 FROM broker_transactions WHERE google_sub=? AND account_id=? "
-                                          "UNION ALL SELECT 1 FROM broker_realized_pnl WHERE google_sub=? AND account_id=? LIMIT 1",
-                                          (google_sub, account_id, google_sub, account_id))).fetchone()
+                                          "UNION ALL SELECT 1 FROM broker_realized_pnl WHERE google_sub=? AND account_id=? "
+                                          "UNION ALL SELECT 1 FROM broker_trade_fills WHERE google_sub=? AND account_id=? LIMIT 1",
+                                          (google_sub, account_id) * 3)).fetchone()
         if history:
             raise AccountError("증권사 거래내역이 있는 계좌는 기록 보존을 위해 삭제할 수 없습니다.")
         if held or linked:

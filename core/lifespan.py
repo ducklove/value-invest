@@ -227,6 +227,13 @@ async def app_lifespan(app: FastAPI, settings: AppSettings, runtime: RuntimeStat
             realized_stop = asyncio.Event()
             tasks.append((asyncio.create_task(realized_pnl.run_loop(realized_stop, interval_seconds=realized_interval), name="nh-realized-pnl"), realized_stop))
 
+        # NH 체결 이력(매수·매도)은 화면을 열지 않아도 채운다. 0이면 수집만 멈추고 저장된 이력 조회는 유지한다.
+        if os.environ.get("NH_TRADE_HISTORY", "1") != "0":
+            from services.brokers import trade_history
+
+            history_stop = asyncio.Event()
+            tasks.append((asyncio.create_task(trade_history.run_loop(history_stop), name="nh-trade-history"), history_stop))
+
         # 분할 주문 실행기. NH_ALGO_ORDERS=0이면 새 주문을 내지 않는다(저장된 분할 주문 조회·제어는 유지).
         if os.environ.get("NH_ALGO_ORDERS", "1") != "0":
             from services.brokers import algo_orders

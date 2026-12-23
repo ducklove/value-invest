@@ -37,6 +37,7 @@ from routes import (
     notifications,
     portfolio,
     portfolio_distributions,
+    portfolio_overview,
     portfolio_trades,
     quant,
 )
@@ -138,6 +139,7 @@ app.include_router(investment_insights.router)
 app.include_router(portfolio_trades.router)
 app.include_router(dividend_receipts.router)
 app.include_router(portfolio_distributions.router)
+app.include_router(portfolio_overview.router)
 app.include_router(quant.router)
 app.include_router(notifications.router)
 
