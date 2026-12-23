@@ -18,6 +18,8 @@ DOMESTIC = {"KOSPI": "KOSPI", "KOSDAQ": "KOSDAQ", "KOSPI200": "KPI200"}
 FOREIGN = {"SPX": ".INX", "IXIC": ".IXIC", "DJI": ".DJI", "NI225": ".N225", "HSI": ".HSI", "SHC": ".SSEC"}
 FX = {f"{currency}_KRW": f"FX_{currency}KRW" for currency in ("USD", "EUR", "JPY", "CNY", "AUD", "VND")}
 FX["USD_IDX"] = ".DXY"
+# 국채는 시장 상태가 늘 OPEN 으로 와서 CODES(장애 감시 대상)에 넣지 않는다.
+BONDS = {"KR3Y": "KR3YT=RR"}
 CODES = frozenset(DOMESTIC) | frozenset(FOREIGN) | frozenset(FX)
 # 지표 바 환율 신선도. 포트폴리오 환산(fx, 300초)과 같은 원본 응답을 공유한다.
 FX_MAX_AGE_SECONDS = 60
@@ -108,6 +110,9 @@ async def fetch_indicators(client: httpx.AsyncClient, codes: list[str], *, fx_ma
         if code in FOREIGN:
             symbol = FOREIGN[code]
             tasks.append(fetch(partial(get_json, f"https://api.stock.naver.com/index/{symbol}/basic"), {symbol: code}, "foreign"))
+        elif code in BONDS:
+            symbol = BONDS[code]
+            tasks.append(fetch(partial(get_json, f"https://api.stock.naver.com/marketindex/bond/{symbol}"), {symbol: code}, "bond"))
         elif code in FX:
             symbol = FX[code]
             tasks.append(fetch(partial(get_fx, symbol), {symbol: code}, "fx"))

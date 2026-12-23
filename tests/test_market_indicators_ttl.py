@@ -252,6 +252,20 @@ def test_legacy_naver_html_scrapers_are_gone_and_unreachable():
         "_parse_marketindex_block",
         "_MARKETINDEX_FX_MAP",
         "_FX_DAILY_MAP",
+        "_parse_kr_bond",
+        "_fetch_marketindex_page",
+        "_fetch_world_daily_quote",
     ):
         assert not hasattr(mi, name), name
     assert "urllib" not in mi.__dict__
+
+
+async def test_silver_and_brent_use_yahoo_futures_like_wti():
+    async def quote(symbol):
+        return {**mi._EMPTY, "value": symbol}
+
+    with patch.object(mi, "_fetch_yahoo_commodity", side_effect=quote):
+        result = await mi._fetch_from_sources(["CMDT_SI", "OIL_BRT", "OIL_CL"])
+    assert {code: row["value"] for code, row in result.items()} == {
+        "CMDT_SI": "SI=F", "OIL_BRT": "BZ=F", "OIL_CL": "CL=F",
+    }

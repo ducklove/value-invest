@@ -152,19 +152,6 @@ def _fmt(val: float, decimals: int = 2) -> str:
     return f"{val:,.{decimals}f}"
 
 
-def _calc_change_pct(value_str: str, change_str: str, direction: str) -> str:
-    """Calculate change_pct from value and change."""
-    try:
-        v = float(value_str.replace(",", ""))
-        c = float(change_str.replace(",", ""))
-        prev = v - c if direction == "up" else v + c
-        if prev:
-            return f"{c / prev * 100:.2f}%"
-    except (ValueError, ZeroDivisionError):
-        pass
-    return ""
-
-
 def _indicator_has_value(data: dict | None) -> bool:
     if not data:
         return False
@@ -264,136 +251,6 @@ async def _fetch_hyperliquid_tickers(
     except (httpx.HTTPError, TypeError, ValueError, AttributeError):
         pass
     return out
-
-
-# ---------------------------------------------------------------------------
-# Marketindex page (KR 3Y bond)
-# ---------------------------------------------------------------------------
-
-def _parse_kr_bond(html: str) -> dict:
-    """Parse Korean 3Y bond rate from marketindex page interest rate table."""
-    # Find the row with IRR_GOVT03Y
-    m = re.search(
-        r'marketindexCd=IRR_GOVT03Y.*?</tr>',
-        html,
-        re.DOTALL,
-    )
-    if not m:
-        return dict(_EMPTY)
-    row_block = m.group(0)
-    # Find the enclosing <tr> to get direction from class
-    # Search backwards from the match to find <tr class="...">
-    pos = html.find("marketindexCd=IRR_GOVT03Y")
-    if pos < 0:
-        return dict(_EMPTY)
-    # Search backwards for the <tr tag
-    tr_start = html.rfind("<tr", 0, pos)
-    if tr_start < 0:
-        return dict(_EMPTY)
-    tr_tag = html[tr_start:pos]
-    dir_m = re.search(r'class="(up|down|same)"', tr_tag)
-    direction = dir_m.group(1) if dir_m else ""
-    if direction == "same":
-        direction = ""
-
-    # Parse td values: first <td> is rate, second <td> has change
-    tds = re.findall(r'<td[^>]*>(.*?)</td>', row_block, re.DOTALL)
-    value_str = ""
-    change_str = ""
-    if len(tds) >= 1:
-        value_str = re.sub(r'<[^>]+>', '', tds[0]).strip()
-    if len(tds) >= 2:
-        change_str = re.sub(r'<[^>]+>', '', tds[1]).strip()
-
-    # Bond rates are small numbers (e.g. 2.65) — format with 2 decimals
-    try:
-        val_num = float(value_str.replace(",", ""))
-        value_str = f"{val_num:.2f}"
-    except (ValueError, AttributeError):
-        pass
-
-    try:
-        chg_num = float(change_str.replace(",", ""))
-        change_str = f"{chg_num:.2f}"
-    except (ValueError, AttributeError):
-        pass
-
-    change_pct = _calc_change_pct(value_str, change_str, direction)
-    return {
-        "value": value_str,
-        "change": change_str,
-        "change_pct": change_pct,
-        "direction": direction,
-    }
-
-
-async def _fetch_marketindex_page(client: httpx.AsyncClient) -> str:
-    """Fetch the marketindex page once, return decoded HTML."""
-    r = await client.get(
-        "https://finance.naver.com/marketindex/",
-        headers=_HEADERS,
-    )
-    return r.content.decode("euc-kr", errors="ignore")
-
-
-# ---------------------------------------------------------------------------
-# worldDailyQuote fetchers (silver, brent)
-# ---------------------------------------------------------------------------
-
-_WORLD_DAILY_CODES = {
-    "CMDT_SI": "CMDT_SI",
-    "OIL_BRT": "OIL_BRT",
-}
-
-
-async def _fetch_world_daily_quote(client: httpx.AsyncClient, market_code: str) -> dict:
-    try:
-        r = await client.get(
-            f"https://finance.naver.com/marketindex/worldDailyQuote.naver?marketindexCd={market_code}&fdtc=2",
-            headers=_HEADERS,
-        )
-        html = r.content.decode("euc-kr", errors="ignore")
-        # First data row: <tr class="(up|down)">
-        row_m = re.search(r'<tr\s+class="(up|down|same)"[^>]*>(.*?)</tr>', html, re.DOTALL)
-        if not row_m:
-            return dict(_EMPTY)
-        direction = row_m.group(1)
-        if direction == "same":
-            direction = ""
-        row_html = row_m.group(2)
-        tds = re.findall(r'<td[^>]*>(.*?)</td>', row_html, re.DOTALL)
-        # tds: [date, value, change, change_pct]
-        if len(tds) < 4:
-            return dict(_EMPTY)
-        value_str = re.sub(r'<[^>]+>', '', tds[1]).strip()
-        change_str = re.sub(r'<[^>]+>', '', tds[2]).strip()
-        pct_str = re.sub(r'<[^>]+>', '', tds[3]).strip()
-        # Strip sign from pct
-        pct_str = pct_str.lstrip("+-")
-
-        # Format value
-        try:
-            val_num = float(value_str.replace(",", ""))
-            value_str = _fmt(val_num)
-        except (ValueError, AttributeError):
-            pass
-
-        # Format change
-        try:
-            chg_num = float(change_str.replace(",", ""))
-            change_str = _fmt(chg_num)
-        except (ValueError, AttributeError):
-            pass
-
-        return {
-            "value": value_str,
-            "change": change_str,
-            "change_pct": pct_str,
-            "direction": direction,
-        }
-    except _HTTP_PARSE_ERRORS as exc:
-        logger.debug("world daily quote fetch failed (%s): %s", market_code, exc)
-        return dict(_EMPTY)
 
 
 # ---------------------------------------------------------------------------
@@ -1070,6 +927,9 @@ async def _fetch_yahoo_daily_quote(symbol: str, fmt) -> dict:
         return dict(_EMPTY)
 
 
+_YAHOO_COMMODITIES = {"OIL_CL": "CL=F", "OIL_BRT": "BZ=F", "CMDT_SI": "SI=F"}
+
+
 async def _fetch_yahoo_commodity(symbol: str) -> dict:
     """Fetch commodity futures from Yahoo Finance (e.g., CL=F)."""
     return await _fetch_yahoo_daily_quote(symbol, _fmt)
@@ -1143,7 +1003,7 @@ async def _fetch_night_futures() -> dict:
 # miss 한 번에 BIS·BOJ XLSX·MOF CSV·ECOS 등 ~42개 upstream 요청이 매분 반복됐다.
 # 일·월 단위로만 바뀌는 시계열은 그 주기에 맞춰 오래 캐시한다.
 SOURCE_GROUP_TTL: dict[str, int] = {
-    # 장중 시세 — Naver JSON, Yahoo, CNBC, Hyperliquid, KIS 야간선물, Naver marketindex
+    # 장중 시세 — Naver JSON, Yahoo, CNBC, Hyperliquid, KIS 야간선물
     "quote": 60,
     # 일 단위 공표 — ECOS, NY Fed SOFR, MOF JGB, BOJ TONA, Fed/BOK/BOJ/PBOC 정책금리
     "daily": 1800,
@@ -1284,8 +1144,6 @@ async def _fetch_codes_coalesced(codes: list[str]) -> dict[str, dict]:
 async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
     """One upstream pass for ``fetch_codes``, grouped by source to minimise requests."""
     results: dict[str, dict] = {}
-    marketindex_items = []  # KR3Y — Naver marketindex page (one fetch)
-    world_daily_items = []  # need individual fetches
     cnbc_bond_items = []  # government bonds — one batched CNBC request
     ecos_bond_items = []  # Korean bonds — one batched ECOS request
     policy_rate_items = []  # central bank policy rates — one batched fan-out
@@ -1295,7 +1153,7 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
     jp_tona_needed = False
     night_futures_needed = False
     gold_needed = False
-    wti_needed = False
+    yahoo_commodity_items = []  # WTI·브렌트·은 선물
     hyperliquid_items = []  # Hyperliquid XYZ perps — one batched request
     naver_json_items = []
 
@@ -1303,14 +1161,12 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
         # 국내·해외 지수와 환율은 전부 naver_indicators(JSON)가 담당한다. 예전 PC
         # HTML 스크레이퍼(_fetch_kr_index/_fetch_foreign_index/_fetch_fx_daily/FX
         # marketindex 블록)는 이 분기 뒤에서 도달 불가라 삭제했다(X9/D-02).
-        if code in naver_indicators.CODES:
+        if code in naver_indicators.CODES or code in naver_indicators.BONDS:
             naver_json_items.append(code)
         elif code == "CMDT_GC":
             gold_needed = True
-        elif code == "OIL_CL":
-            wti_needed = True
-        elif code == "KR3Y":
-            marketindex_items.append(code)
+        elif code in _YAHOO_COMMODITIES:
+            yahoo_commodity_items.append(code)
         elif code in _CNBC_BOND_MAP:
             cnbc_bond_items.append(code)
         elif code in _ECOS_BOND_MAP:
@@ -1319,8 +1175,6 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
             policy_rate_items.append(code)
         elif code in _MOF_JGB_MAP:
             mof_jgb_items.append(code)
-        elif code in _WORLD_DAILY_CODES:
-            world_daily_items.append(code)
         elif code == "US10Y":
             us10y_needed = True
         elif code == "US_SOFR":
@@ -1339,17 +1193,6 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
         if naver_json_items:
             tasks.append(naver_indicators.fetch_indicators(client, naver_json_items))
             task_keys.append(("naver_json", None))
-
-        # Marketindex page — fetch once (KR3Y)
-        if marketindex_items:
-            tasks.append(_fetch_marketindex_page(client))
-            task_keys.append(("marketindex_page", None))
-
-        # worldDailyQuote — each needs a separate fetch
-        for code in world_daily_items:
-            market_code = _WORLD_DAILY_CODES[code]
-            tasks.append(_fetch_world_daily_quote(client, market_code))
-            task_keys.append(("world_daily", code))
 
         # Government bonds (CNBC) — one batched request covers all symbols
         if cnbc_bond_items:
@@ -1390,9 +1233,9 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
         if gold_needed:
             tasks.append(_fetch_gold_live())
             task_keys.append(("gold", None))
-        if wti_needed:
-            tasks.append(_fetch_yahoo_commodity("CL=F"))
-            task_keys.append(("wti", None))
+        for code in yahoo_commodity_items:
+            tasks.append(_fetch_yahoo_commodity(_YAHOO_COMMODITIES[code]))
+            task_keys.append(("yahoo_commodity", code))
 
         # Night futures
         if night_futures_needed:
@@ -1407,7 +1250,6 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
         # Run all in parallel
         fetched = await asyncio.gather(*tasks, return_exceptions=True)
 
-    marketindex_html = None
     batched_items = {
         "naver_json": naver_json_items,
         "cnbc_bonds": cnbc_bond_items,
@@ -1418,7 +1260,6 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
     }
     single_items = {
         "gold": "CMDT_GC",
-        "wti": "OIL_CL",
         "us10y": "US10Y",
         "sofr": "US_SOFR",
         "jp_tona": "JP_TONA",
@@ -1436,20 +1277,10 @@ async def _fetch_from_sources(fetch_codes: list[str]) -> dict[str, dict]:
                 for c in batched_items[kind]:
                     if c in result:
                         results[c] = result[c]
-        elif kind == "marketindex_page":
-            marketindex_html = result
-        elif kind == "world_daily":
+        elif kind == "yahoo_commodity":
             results[code] = result
         elif kind in single_items:
             results[single_items[kind]] = result
-
-    # Parse marketindex page items
-    if isinstance(marketindex_html, str) and marketindex_html:
-        for code in marketindex_items:
-            try:
-                results[code] = _parse_kr_bond(marketindex_html)
-            except (AttributeError, IndexError, TypeError, ValueError):
-                results[code] = dict(_EMPTY)
 
     return results
 

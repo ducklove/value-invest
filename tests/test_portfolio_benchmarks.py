@@ -2,8 +2,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from services.market.sources import naver_stock
 from services.portfolio import benchmarks as bm
-from services.portfolio import insights
+from services.portfolio import foreign, insights
 
 
 def test_default_benchmark_for_common_portfolio_assets():
@@ -56,3 +57,23 @@ def test_benchmark_quote_cache_can_return_stale_marker():
 
     assert cache.get("IDX_KOSPI", allow_stale=False) is None
     assert cache.get("IDX_KOSPI") == {"change_pct": 1.23, "_stale": True}
+
+
+async def test_market_type_and_name_come_from_naver_basic_json():
+    bm.market_type_cache.clear()
+    payload = AsyncMock(return_value={"stockName": "알테오젠", "sosok": "1"})
+    with patch.object(naver_stock, "_get_json", payload):
+        assert await bm.resolve_default_benchmark("196170") == "IDX_KOSDAQ"
+        assert await bm.resolve_default_benchmark("196170") == "IDX_KOSDAQ"
+        payload.assert_awaited_once()
+        assert await foreign.fetch_naver_stock_name("196170") == "알테오젠"
+    bm.market_type_cache.clear()
+
+
+async def test_failed_market_type_lookup_is_only_a_short_lived_guess():
+    bm.market_type_cache.clear()
+    with patch.object(naver_stock, "_get_json", AsyncMock(side_effect=ValueError("not json"))):
+        assert await bm.detect_market_type("196170") == "KOSPI"
+        assert await foreign.fetch_naver_stock_name("196170") is None
+    assert bm.market_type_cache.get_entry("196170").ttl_seconds == bm._MARKET_TYPE_RETRY_TTL
+    bm.market_type_cache.clear()

@@ -15,10 +15,9 @@ import httpx
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from core.cache import MemoryTTLCache
 from core.deps import get_current_user
 from core.deps import require_user as _require_user
-from core.http import get_http_client, shared_http_client
+from core.http import shared_http_client
 from core.rate_limit import enforce_rate_limit
 from repositories import corp_codes
 from repositories import dart_review as dart_review_repo
@@ -26,6 +25,7 @@ from repositories import db as db_repo
 from repositories import wiki as wiki_repo
 from services import ai_client
 from services.ai import config as ai_config
+from services.market import stock_timeline
 from services.portfolio import runtime_quotes as portfolio_quotes
 
 logger = logging.getLogger(__name__)
@@ -306,54 +306,14 @@ async def _load_macro_context() -> str:
     return "\n".join(lines) if len(lines) > 1 else ""
 
 
-# Naver news scrape for recent headlines. Cheap fallback for "뉴스에
-# 뭐 나왔어?" / "최근 어떻게 움직였어?" type questions.
-_NEWS_CACHE_TTL = 600  # 10 min
-_news_cache = MemoryTTLCache("wiki.news", _NEWS_CACHE_TTL)
-
-
+# Recent headlines for "뉴스에 뭐 나왔어?" / "최근 어떻게 움직였어?" type
+# questions. 종목 타임라인과 같은 조회·캐시를 쓴다.
 async def _fetch_recent_news(stock_code: str, limit: int = 6) -> list[dict]:
-    """Scrape Naver finance news list for the stock code.
-    Returns list of {date, title, outlet}. Best-effort; returns [] on
-    any failure."""
-    cached = _news_cache.get_entry(stock_code)
-    if cached is not None:
-        return cached.value[:limit]
-    try:
-        import re as _re
-
-        url = f"https://finance.naver.com/item/news_news.naver?code={stock_code}&page=1"
-        client = await get_http_client("naver")
-        resp = await client.get(
-            url,
-            headers={
-                "User-Agent": "Mozilla/5.0",
-                "Referer": "https://finance.naver.com/",
-            },
-            timeout=8.0,
-        )
-        html = resp.content.decode("euc-kr", errors="ignore")
-        # Rows look like: <td class="title"><a ...>제목</a></td>
-        # <td class="info">언론사</td><td class="date">2026.04.17 09:30</td>
-        # Naver changes layouts occasionally; fall back to empty on mismatch.
-        rows = _re.findall(
-            r'<td class="title">.*?<a[^>]*>(.+?)</a>.*?'
-            r'<td class="info">(.+?)</td>.*?<td class="date">([^<]+)</td>',
-            html, _re.DOTALL,
-        )
-        news = []
-        for title, outlet, date in rows[:limit]:
-            # Strip remaining tags/entities.
-            clean = lambda s: _re.sub(r"\s+", " ", _re.sub(r"<[^>]+>", "", s)).strip()
-            news.append({
-                "title": clean(title),
-                "outlet": clean(outlet),
-                "date": clean(date),
-            })
-        _news_cache.set(stock_code, news)
-        return news
-    except Exception:
-        return []
+    """Returns list of {date, title, outlet}; [] on any failure."""
+    return [
+        {"title": row["title"], "outlet": row["source"], "date": f"{row['date']} {row['time']}".strip()}
+        for row in await stock_timeline.fetch_news(stock_code, limit)
+    ]
 
 
 def _format_news_block(news: list[dict]) -> str:

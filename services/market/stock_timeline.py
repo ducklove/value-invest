@@ -138,6 +138,11 @@ async def _news_source(code: str) -> dict[str, Any]:
     return out
 
 
+async def fetch_news(code: str, limit: int = NEWS_FETCH_MAX) -> list[dict[str, Any]]:
+    """종목 최근 뉴스 행(최신순). 지원하지 않는 코드이거나 실패하면 빈 목록."""
+    return (await _news_source(code))["items"][:limit] if is_supported_code(code) else []
+
+
 async def _load_disclosures(corp_code: str) -> list[dict[str, Any]]:
     end = datetime.now()
     start = end - timedelta(days=DISCLOSURE_DAYS)

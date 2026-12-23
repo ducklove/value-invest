@@ -182,3 +182,16 @@ async def test_yahoo_fallback_without_previous_close_is_dropped():
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         assert await ni.fetch_indicators(client, ["SPX"]) == {}
+
+
+@pytest.mark.asyncio
+async def test_korean_3y_bond_comes_from_json_and_stays_out_of_health_codes():
+    def respond(request):
+        assert request.url.path == "/marketindex/bond/KR3YT=RR"
+        return httpx.Response(200, json={"reutersCode": "KR3YT=RR", "closePrice": "3.4750", "fluctuations": "-0.0410",
+                                         "fluctuationsRatio": "-1.17", "marketStatus": "OPEN"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        row = (await ni.fetch_indicators(client, ["KR3Y"]))["KR3Y"]
+    assert (row["value"], row["change"], row["change_pct"], row["direction"]) == ("3.48", "0.04", "1.17%", "down")
+    assert "KR3Y" not in ni.CODES

@@ -15,6 +15,7 @@ from domain.timeutil import KST
 logger = logging.getLogger(__name__)
 
 DOMESTIC_URL = "https://m.stock.naver.com/api/stock/{code}/integration"
+BASIC_URL = "https://m.stock.naver.com/api/stock/{code}/basic"
 WORLD_URL = "https://api.stock.naver.com/stock/{code}/integration"
 WORLD_NEWS_URL = "https://api.stock.naver.com/news/worldStock/{code}?pageSize={size}"
 _ERRORS = (httpx.HTTPError, TimeoutError, ValueError, TypeError, AttributeError, KeyError)
@@ -67,6 +68,19 @@ async def fetch_profile(code: str, *, world: bool = False) -> dict:
         return parse_profile(await _get_json((WORLD_URL if world else DOMESTIC_URL).format(code=code)), code)
     except _ERRORS as exc:
         logger.info("naver stock profile failed for %s: %s", code, exc)
+        return {}
+
+
+async def fetch_basic(code: str) -> dict:
+    """국내 종목의 ``{name, market}`` (market: KOSPI | KOSDAQ). 실패하면 빈 dict."""
+    try:
+        payload = await _get_json(BASIC_URL.format(code=code))
+        name = str(payload.get("stockName") or "").strip()
+        if not name:
+            return {}
+        return {"name": name, "market": "KOSDAQ" if str(payload.get("sosok")) == "1" else "KOSPI"}
+    except _ERRORS as exc:
+        logger.info("naver stock basic failed for %s: %s", code, exc)
         return {}
 
 

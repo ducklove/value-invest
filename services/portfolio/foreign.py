@@ -35,7 +35,7 @@ from repositories import corp_codes
 from repositories import portfolio as portfolio_repo
 from repositories import ticker_map as ticker_map_repo
 from services.market.sources import kis_proxy as kis_proxy_client
-from services.market.sources import yahoo, yfinance_runner
+from services.market.sources import naver_stock, yahoo, yfinance_runner
 from services.portfolio import currencies, fx
 from services.portfolio.identifiers import (
     CASH_NAMES as _CASH_NAMES,
@@ -162,18 +162,8 @@ def _is_pseudo_code(code: str | None) -> bool:
 
 
 async def fetch_naver_stock_name(stock_code: str) -> str | None:
-    try:
-        async with _NAVER_SEM:
-            client = await get_http_client("naver")
-            resp = await client.get(
-                f"https://finance.naver.com/item/main.naver?code={stock_code}",
-                timeout=_NAVER_HTTP_TIMEOUT,
-            )
-        m = re.search(r"<title>\s*(.+?)\s*:\s*N", resp.text)
-        return m.group(1).strip() if m else None
-    except (httpx.HTTPError, TimeoutError, UnicodeError, ValueError) as exc:
-        logger.debug("Naver stock name fetch failed (%s): %s", stock_code, exc)
-        return None
+    async with _NAVER_SEM:
+        return (await naver_stock.fetch_basic(stock_code)).get("name")
 
 
 async def resolve_name(stock_code: str) -> str | None:

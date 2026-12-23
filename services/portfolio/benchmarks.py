@@ -5,9 +5,9 @@ import logging
 from typing import Any
 
 from core.cache import MemoryTTLCache
-from core.http import get_http_client
 from domain.broker_assets import is_futures_contract
 from services.market import indicators as market_indicators
+from services.market.sources import naver_stock
 from services.portfolio import foreign, fx, quote_service
 from services.portfolio.identifiers import (
     CASH_FX_CODE,
@@ -133,6 +133,7 @@ def indicator_to_change_pct(data: dict) -> float | None:
 
 # --- Runtime caches & orchestration (extracted from routes/portfolio.py) ---
 
+_MARKET_TYPE_RETRY_TTL = 600
 market_type_cache = MemoryTTLCache("portfolio.market_type")  # stock_code -> "KOSPI" | "KOSDAQ"
 benchmark_name_cache = MemoryTTLCache("portfolio.benchmark_name")
 benchmark_quote_cache = BenchmarkQuoteCache()
@@ -140,23 +141,16 @@ benchmark_quote_cache = BenchmarkQuoteCache()
 
 async def detect_market_type(code: str) -> str:
     """Detect if a Korean stock is KOSPI or KOSDAQ via Naver Finance."""
-    if code in market_type_cache:
-        return market_type_cache[code]
-    try:
-        async with foreign._NAVER_SEM:
-            client = await get_http_client("naver")
-            resp = await client.get(
-                f"https://finance.naver.com/item/main.naver?code={code}",
-                headers={"User-Agent": "Mozilla/5.0"},
-                timeout=foreign._NAVER_HTTP_TIMEOUT,
-            )
-        if "코스닥" in resp.text[:30000]:
-            market_type_cache.set(code, "KOSDAQ")
-        else:
-            market_type_cache.set(code, "KOSPI")
-    except Exception:
-        market_type_cache.set(code, "KOSPI")
-    return market_type_cache[code]
+    if (cached := market_type_cache.get(code)) is not None:
+        return cached
+    async with foreign._NAVER_SEM:
+        market = (await naver_stock.fetch_basic(code)).get("market")
+    if market:
+        market_type_cache.set(code, market)
+        return market
+    # 조회 실패의 추정값은 잠깐만 쓴다 — 코스닥 종목이 재시작 전까지 코스피로 굳지 않게.
+    market_type_cache.set(code, "KOSPI", ttl_seconds=_MARKET_TYPE_RETRY_TTL)
+    return "KOSPI"
 
 
 async def prefetch_market_types(codes: list[str]):

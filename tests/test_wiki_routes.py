@@ -322,5 +322,15 @@ class ShortcutTests(TempDbMixin):
         self.assertIsNone(ans)
 
 
+class WikiRecentNewsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_recent_news_reuses_stock_timeline_rows(self):
+        rows = [{"title": "제목", "source": "매일경제", "date": "2026-12-23", "time": "09:19"},
+                {"title": "시각 없음", "source": "", "date": "2026-12-22", "time": ""}]
+        with patch.object(wiki_route.stock_timeline, "fetch_news", new=AsyncMock(return_value=rows)):
+            news = await wiki_route._fetch_recent_news("005930", limit=2)
+        self.assertEqual(news, [{"title": "제목", "outlet": "매일경제", "date": "2026-12-23 09:19"},
+                                {"title": "시각 없음", "outlet": "", "date": "2026-12-22"}])
+
+
 if __name__ == "__main__":
     unittest.main()
